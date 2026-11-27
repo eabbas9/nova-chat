@@ -166,7 +166,7 @@ h1{font-size:26px}.mut{color:var(--mut);font-size:14px}
 <script>
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 let K='nova_v1';let S=null;let UID=null;
-const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
+const save=()=>{try{const{chats,...r}=S;localStorage.setItem(K,JSON.stringify(r))}catch(e){}};
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const tm=t=>new Date(t).toLocaleTimeString('ar-IQ',{hour:'numeric',minute:'2-digit'});
 const COL=[['#6a2cff','#c25bff'],['#ff4f8b','#ff9a5b'],['#1fa2ff','#12d8fa'],['#35d07f','#0fa3b1'],['#f7b733','#fc4a1a'],['#7f53ac','#647dee']];
@@ -226,7 +226,7 @@ async function boot(){const{data}=await sb.auth.getSession();const ses=data&&dat
   let name='مستخدم',bio='',phone='';
   try{const[p,a]=await Promise.all([sb.from('profiles').select('display_name,bio').eq('id',UID).single(),sb.from('account_private').select('phone').eq('id',UID).single()]);if(p.data){name=p.data.display_name;bio=p.data.bio}if(a.data)phone=a.data.phone}catch(e){toast('تعذر تحميل الملف الشخصي')}
   if(!S){S={chats:[],calls:[],stories:[],joined:{},notif:true};seed()}
-  S.name=name;S.bio=bio;S.phone=phone;save();enter()}
+  S.chats=[];S.name=name;S.bio=bio;S.phone=phone;save();enter();loadAll()}
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'){S=null;UID=null;show('login')}});
 window.addEventListener('load',boot);
 /* ---------- DATA ---------- */
@@ -328,10 +328,73 @@ function renderSet(){$('#set').innerHTML=`<div class="row">${avatar({name:S.name
 <button class="set" id="so" style="color:#ff6b86"><span>تسجيل الخروج</span><span>↩</span></button>`;
   $('#sf').onclick=()=>{S.notif=!S.notif;save();renderSet();$('#bb').style.display=S.notif?'grid':'none'};
   $('#sn').onclick=()=>{sheet(`<b>تعديل الملف الشخصي</b><input id="en" value="${esc(S.name)}" maxlength="24"><input id="eb" value="${esc(S.bio)}" maxlength="60" placeholder="نبذة"><button class="btn" id="ek">حفظ</button>`);$('#ek').onclick=()=>{const n=$('#en').value.trim();if(!n)return;S.name=n;S.bio=$('#eb').value.trim();save();sb.from('profiles').update({display_name:n,bio:S.bio}).eq('id',UID).then(r=>{if(r.error)toast('تعذر حفظ التعديل على الخادم')});closeSheet();renderAll()}};
-  $('#sc').onclick=()=>{if(confirm('هل تريد مسح كل الرسائل؟')){S.chats.forEach(c=>{c.msgs=[];c.unread=0});save();renderList()}};
+  $('#sc').onclick=()=>toast('حذف الرسائل من الخادم سيُضاف لاحقاً');
   $('#so').onclick=async()=>{if(confirm('تسجيل الخروج؟')){await sb.auth.signOut();S=null;$('#pw').value='';show('login')}}}
 
 /* boot: always require phone login; returning users keep their data */
+
+/* ---------- REAL DATA (Supabase) ---------- */
+const NAMES={},NT={friend_request:'أرسل لك طلب صداقة',friend_accepted:'قبل طلب صداقتك'};
+let fr=[],notifs=[],subbed=0,sT;
+const dn=i=>NAMES[i]||'مستخدم';
+const notifText=n=>dn(n.data&&n.data.from)+' '+(NT[n.type]||'إشعار جديد');
+async function names(ids){const need=[...new Set(ids)].filter(i=>i&&!NAMES[i]);if(!need.length)return;const{data}=await sb.from('profiles').select('id,display_name').in('id',need);(data||[]).forEach(p=>NAMES[p.id]=p.display_name)}
+async function loadAll(){await loadFriends();await loadNotifs();await loadChats();if(!subbed){subbed=1;subscribe()}}
+async function loadFriends(){const{data,error}=await sb.from('friendships').select('id,requester_id,addressee_id,status');if(error)return;fr=data||[];await names(fr.flatMap(f=>[f.requester_id,f.addressee_id]))}
+async function loadNotifs(){const{data}=await sb.from('notifications').select('id,type,data,read_at,created_at').order('created_at',{ascending:false}).limit(30);notifs=data||[];await names(notifs.map(n=>n.data&&n.data.from));bell()}
+function bell(){const n=notifs.filter(x=>!x.read_at).length;$('#bb').textContent=n;$('#bb').style.display=n&&S&&S.notif?'grid':'none'}
+async function loadChats(){const{data,error}=await sb.rpc('get_my_chats');if(error){toast('تعذر تحميل المحادثات');return}
+  S.chats=data.map(r=>({id:r.conversation_id,type:r.type==='direct'?'chat':'group',name:r.type==='direct'?(r.other_name||'مستخدم'):(r.name||'مجموعة'),unread:Number(r.unread)||0,count:Number(r.member_count)||0,
+    msgs:r.last_at?[{from:r.last_sender===UID?'me':'o',t:new Date(r.last_at).getTime(),txt:r.last_body||''}]:[]}));renderList()}
+function last(c){const m=c.msgs[c.msgs.length-1];return m?(m.from==='me'?'أنت: ':'')+m.txt:'ابدأ المحادثة'}
+async function openChat(id){cur=S.chats.find(c=>c.id===id);if(!cur)return;show('chat');$('#cnm').textContent=cur.name;$('#cav').outerHTML=avatar(cur).replace('class="av"','class="av" id="cav"');
+  $('#cst').textContent=cur.type==='group'?cur.count+' أعضاء':'';$('#cin').style.display='flex';$('#cvoice').style.display=$('#cvideo').style.display='none';
+  await loadMsgs(cur);markRead(cur)}
+async function loadMsgs(c){const{data,error}=await sb.from('messages').select('id,sender_id,body,created_at').eq('conversation_id',c.id).order('created_at',{ascending:false}).limit(100);if(error){toast('تعذر تحميل الرسائل');return}
+  const m=data.reverse();await names(m.map(x=>x.sender_id));c.msgs=m.map(x=>({id:x.id,from:x.sender_id===UID?'me':dn(x.sender_id),t:new Date(x.created_at).getTime(),txt:x.body||''}));drawMsgs()}
+function drawMsgs(){$('#msgs').innerHTML=cur.msgs.map(m=>{const me=m.from==='me';return `<div class="m ${me?'me':'th'}">${cur.type==='group'&&!me?`<div class="who">${esc(m.from)}</div>`:''}${esc(m.txt)}<small>${tm(m.t)}</small></div>`}).join('');const e=$('#msgs');e.scrollTop=e.scrollHeight}
+function markRead(c){c.unread=0;sb.from('conversation_members').update({last_read_at:new Date().toISOString()}).eq('conversation_id',c.id).eq('user_id',UID).then(()=>{});renderList()}
+async function send(){const v=$('#mi').value.trim();if(!v||!cur)return;if(!navigator.onLine){toast('لا يوجد اتصال بالإنترنت');return}
+  const c=cur;$('#mi').value='';const t={from:'me',t:Date.now(),txt:v};c.msgs.push(t);drawMsgs();
+  const{error}=await sb.from('messages').insert({conversation_id:c.id,sender_id:UID,body:v});
+  if(error){c.msgs.pop();if(cur===c)drawMsgs();$('#mi').value=v;toast('فشل الإرسال، حاول مجدداً');return}renderList()}
+function subscribe(){sb.channel('nova-'+UID)
+  .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},async p=>{const m=p.new;if(m.sender_id===UID)return;await names([m.sender_id]);
+    let c=S.chats.find(x=>x.id===m.conversation_id);if(!c){await loadChats();c=S.chats.find(x=>x.id===m.conversation_id);if(!c)return}
+    c.msgs.push({id:m.id,from:dn(m.sender_id),t:new Date(m.created_at).getTime(),txt:m.body||''});
+    if(cur&&cur.id===c.id){drawMsgs();markRead(c)}else{c.unread=(c.unread||0)+1;renderList()}})
+  .on('postgres_changes',{event:'INSERT',schema:'public',table:'conversation_members',filter:'user_id=eq.'+UID},()=>loadChats())
+  .on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications',filter:'user_id=eq.'+UID},async p=>{await names([p.new.data&&p.new.data.from]);notifs.unshift(p.new);bell();toast(notifText(p.new),3000)})
+  .on('postgres_changes',{event:'*',schema:'public',table:'friendships'},()=>loadFriends())
+  .subscribe()}
+/* friends / groups / notifications UI */
+const oid=f=>f.requester_id===UID?f.addressee_id:f.requester_id;
+const frow=(id,b)=>`<div class="row" style="cursor:default">${avatar({name:dn(id)})}<div class="mid"><div class="nm">${esc(dn(id))}</div></div>${b}</div>`;
+function friendsSheet(){const acc=fr.filter(f=>f.status==='accepted'),inc=fr.filter(f=>f.status==='pending'&&f.addressee_id===UID),out=fr.filter(f=>f.status==='pending'&&f.requester_id===UID);
+  sheet(`<b>الأصدقاء</b><input id="fq" placeholder="ابحث عن مستخدم بالاسم…" maxlength="24"><div id="fres"></div>
+  ${inc.length?'<b>طلبات واردة</b>'+inc.map(f=>frow(f.requester_id,`<button class="pill on" data-ac="${f.id}">قبول</button><button class="pill" data-dc="${f.id}">رفض</button>`)).join(''):''}
+  <b>أصدقائي</b>${acc.length?acc.map(f=>frow(oid(f),`<button class="pill on" data-chat="${oid(f)}">محادثة</button>`)).join(''):'<div class="mut">لا يوجد أصدقاء بعد</div>'}
+  ${out.length?'<b>طلبات مرسلة</b>'+out.map(f=>frow(f.addressee_id,'<span class="mut">بانتظار القبول</span>')).join(''):''}
+  <button class="pill" id="newg">👥 مجموعة جديدة</button>`)}
+function groupSheet(){const a=fr.filter(f=>f.status==='accepted').map(oid);
+  sheet(`<b>مجموعة جديدة</b><input id="gn" placeholder="اسم المجموعة" maxlength="40">${a.map(i=>`<label class="row" style="cursor:pointer"><input type="checkbox" class="gm" value="${i}" style="width:auto"><div class="mid"><div class="nm">${esc(dn(i))}</div></div></label>`).join('')||'<div class="mut">أضف أصدقاء أولاً</div>'}<button class="btn" id="mkg">إنشاء</button>`)}
+$('#sheet').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.add){b.disabled=true;const{error}=await sb.from('friendships').insert({requester_id:UID,addressee_id:d.add});toast(error?(error.code==='23505'?'يوجد طلب أو صداقة مسبقاً':'تعذر إرسال الطلب'):'تم إرسال الطلب',2500);await loadFriends();friendsSheet()}
+  else if(d.ac||d.dc){const{error}=await sb.from('friendships').update({status:d.ac?'accepted':'declined',updated_at:new Date().toISOString()}).eq('id',d.ac||d.dc);if(error)toast('تعذر التنفيذ');await loadFriends();friendsSheet()}
+  else if(d.chat){const{data,error}=await sb.rpc('create_direct_chat',{other:d.chat});if(error){toast('تعذر فتح المحادثة');return}closeSheet();await loadChats();openChat(data)}
+  else if(b.id==='newg')groupSheet();
+  else if(b.id==='mkg'){const n=$('#gn').value.trim();if(!n)return toast('اكتب اسم المجموعة');const{data,error}=await sb.rpc('create_group',{p_name:n,p_members:$$('.gm:checked').map(x=>x.value)});if(error){toast('تعذر إنشاء المجموعة');return}closeSheet();await loadChats();openChat(data)}});
+document.addEventListener('input',e=>{if(e.target.id!=='fq')return;clearTimeout(sT);const q=e.target.value.trim().replace(/[%_\\]/g,'');if(q.length<2){$('#fres').innerHTML='';return}
+  sT=setTimeout(async()=>{const{data,error}=await sb.from('profiles').select('id,display_name').ilike('display_name',q+'%').neq('id',UID).limit(10);if(error){$('#fres').innerHTML='<div class="err">تعذر البحث</div>';return}
+    const rel=new Set(fr.flatMap(f=>[f.requester_id,f.addressee_id]));
+    $('#fres').innerHTML=(data||[]).filter(p=>!rel.has(p.id)).map(p=>`<div class="row" style="cursor:default">${avatar({name:p.display_name})}<div class="mid"><div class="nm">${esc(p.display_name)}</div></div><button class="pill on" data-add="${p.id}">إضافة</button></div>`).join('')||'<div class="mut">لا نتائج</div>'},350)});
+$('#fab').onclick=async()=>{await loadFriends();friendsSheet()};
+$('#bell').onclick=async()=>{sheet('<b>الإشعارات</b>'+(notifs.length?notifs.map(n=>`<div class="row" style="cursor:default"><div class="mid"><div class="nm">${esc(notifText(n))}</div><div class="pv">${tm(n.created_at)}</div></div></div>`).join(''):'<div class="mut">لا توجد إشعارات</div>'));
+  if(notifs.some(n=>!n.read_at)){await sb.from('notifications').update({read_at:new Date().toISOString()}).is('read_at',null).eq('user_id',UID);notifs.forEach(n=>n.read_at=n.read_at||'x');bell()}};
+function renderComm(){$('#comm').innerHTML='<div class="empty">المجتمعات ستُربط بقاعدة البيانات في مرحلة لاحقة</div>'}
+sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'){sb.removeAllChannels();subbed=0;fr=[];notifs=[]}});
+window.addEventListener('online',()=>{if(UID){toast('عاد الاتصال',2000);loadAll()}});
+window.addEventListener('offline',()=>toast('انقطع الاتصال بالإنترنت',3000));
 </script>
 </body>
 </html>
