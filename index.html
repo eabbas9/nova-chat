@@ -179,7 +179,7 @@ const closeSheet=()=>$('#ov').classList.remove('on');
 $('#ov').onclick=e=>{if(e.target.id==='ov')closeSheet()};
 
 /* ---------- AUTH (Supabase) ---------- */
-const SB_URL='https://lpoacyyqsoydyabygllo.supabase.co',SB_KEY='sb_publishable_O0L2GxXYMLibaEpvr9WAFg_9D8g__7U',TS_KEY='0x4AAAAAAGVA4Z7S3HQa_Xcc';
+const SB_URL='https://lpoacyyqsoydyabygllo.supabase.co',SB_KEY='sb_publishable_O0L2GxXYMLibaEpvr9WAFg_9D8g__7U',TS_KEY='0x4AAAAAAGUg2yGk4kdvmME3';
 const sb=window.supabase.createClient(SB_URL,SB_KEY);
 let mode='in',ctx={},caps={},tmr,t0;
 const ERR={invalid_credentials:'رقم الهاتف أو كلمة المرور غير صحيحة',captcha_failed:'فشل التحقق من أنك لست روبوتاً، أعد المحاولة',rate_limited:'محاولات كثيرة، انتظر قليلاً ثم حاول مجدداً',wait:'انتظر دقيقة قبل إعادة الإرسال',invalid_code:'الرمز غير صحيح أو منتهي الصلاحية',invalid_input:'تحقق من البيانات المدخلة',mail_failed:'تعذر إرسال البريد، حاول لاحقاً',email_in_use:'هذا البريد مستخدم',server_error:'خطأ في الخادم، حاول لاحقاً',offline:'لا يوجد اتصال بالإنترنت'};
