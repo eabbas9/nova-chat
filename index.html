@@ -166,7 +166,7 @@ h1{font-size:26px}.mut{color:var(--mut);font-size:14px}
 <script>
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 let K='nova_v1';let S=null;let UID=null;
-const save=()=>{try{const{chats,...r}=S;localStorage.setItem(K,JSON.stringify(r))}catch(e){}};
+const save=()=>{try{const{chats,stories,...r}=S;localStorage.setItem(K,JSON.stringify(r))}catch(e){}};
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const tm=t=>new Date(t).toLocaleTimeString('ar-IQ',{hour:'numeric',minute:'2-digit'});
 const COL=[['#6a2cff','#c25bff'],['#ff4f8b','#ff9a5b'],['#1fa2ff','#12d8fa'],['#35d07f','#0fa3b1'],['#f7b733','#fc4a1a'],['#7f53ac','#647dee']];
@@ -226,7 +226,7 @@ async function boot(){const{data}=await sb.auth.getSession();const ses=data&&dat
   let name='مستخدم',bio='',phone='';
   try{const[p,a]=await Promise.all([sb.from('profiles').select('display_name,bio').eq('id',UID).single(),sb.from('account_private').select('phone').eq('id',UID).single()]);if(p.data){name=p.data.display_name;bio=p.data.bio}if(a.data)phone=a.data.phone}catch(e){toast('تعذر تحميل الملف الشخصي')}
   if(!S){S={chats:[],calls:[],stories:[],joined:{},notif:true};seed()}
-  S.chats=[];S.name=name;S.bio=bio;S.phone=phone;save();enter();loadAll()}
+  S.chats=[];S.stories=[];S.name=name;S.bio=bio;S.phone=phone;save();enter();loadAll()}
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'){S=null;UID=null;show('login')}});
 window.addEventListener('load',boot);
 /* ---------- DATA ---------- */
@@ -339,7 +339,7 @@ let fr=[],notifs=[],subbed=0,sT;
 const dn=i=>NAMES[i]||'مستخدم';
 const notifText=n=>dn(n.data&&n.data.from)+' '+(NT[n.type]||'إشعار جديد');
 async function names(ids){const need=[...new Set(ids)].filter(i=>i&&!NAMES[i]);if(!need.length)return;const{data}=await sb.from('profiles').select('id,display_name').in('id',need);(data||[]).forEach(p=>NAMES[p.id]=p.display_name)}
-async function loadAll(){await loadFriends();await loadNotifs();await loadChats();if(!subbed){subbed=1;subscribe()}}
+async function loadAll(){await loadFriends();await loadNotifs();await loadChats();await loadStories();if(!subbed){subbed=1;subscribe()}}
 async function loadFriends(){const{data,error}=await sb.from('friendships').select('id,requester_id,addressee_id,status');if(error)return;fr=data||[];await names(fr.flatMap(f=>[f.requester_id,f.addressee_id]))}
 async function loadNotifs(){const{data}=await sb.from('notifications').select('id,type,data,read_at,created_at').order('created_at',{ascending:false}).limit(30);notifs=data||[];await names(notifs.map(n=>n.data&&n.data.from));bell()}
 function bell(){const n=notifs.filter(x=>!x.read_at).length;$('#bb').textContent=n;$('#bb').style.display=n&&S&&S.notif?'grid':'none'}
@@ -395,6 +395,31 @@ function renderComm(){$('#comm').innerHTML='<div class="empty">المجتمعا�
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'){sb.removeAllChannels();subbed=0;fr=[];notifs=[]}});
 window.addEventListener('online',()=>{if(UID){toast('عاد الاتصال',2000);loadAll()}});
 window.addEventListener('offline',()=>toast('انقطع الاتصال بالإنترنت',3000));
+
+/* ---------- STORIES (Supabase) ---------- */
+const ago=t=>{const h=Math.floor((Date.now()-t)/36e5);return h<1?'الآن':h+'س'};
+async function loadStories(){const{data,error}=await sb.from('stories').select('id,user_id,body,bg,created_at').order('created_at',{ascending:true});if(error){toast('تعذر تحميل القصص');return}
+  const{data:v}=await sb.from('story_views').select('story_id').eq('viewer_id',UID);const seen=new Set((v||[]).map(x=>x.story_id));
+  await names(data.map(x=>x.user_id));const g={};
+  data.forEach(x=>{const k=x.user_id===UID?'me':x.user_id;(g[k]=g[k]||{who:k,name:k==='me'?S.name:dn(k),items:[]}).items.push({id:x.id,txt:x.body,bg:x.bg,t:new Date(x.created_at).getTime(),seen:seen.has(x.id)||k==='me'})});
+  S.stories=Object.values(g).map(x=>({...x,seen:x.items.every(i=>i.seen)}));renderStories()}
+function renderStories(){const me=S.stories.find(x=>x.who==='me');
+  let h=`<button class="st" id="myst"><div class="av" style="--c1:#8b3dff;--c2:#c25bff">${esc([...S.name][0])}<span class="plus">+</span></div>${me?'قصتي':'إضافة قصة'}</button>`;
+  h+=S.stories.filter(x=>x.who!=='me').map(x=>{const k=col(x.name);return `<button class="st ${x.seen?'seen':''}" data-w="${x.who}"><div class="av" style="--c1:${k[0]};--c2:${k[1]}">${esc([...x.name][0])}</div>${esc(x.name)}<br><span class="mut" style="font-size:11px">${ago(x.items[x.items.length-1].t)}</span></button>`}).join('');
+  $('#stories').innerHTML=h;$('#myst').onclick=()=>me?viewStory('me'):newStory();$$('#stories .st[data-w]').forEach(b=>b.onclick=()=>viewStory(b.dataset.w))}
+function newStory(){let bg=0;sheet(`<b>قصة جديدة</b><textarea id="stt" rows="3" maxlength="120" placeholder="ماذا يدور في بالك؟"></textarea><div class="sw-c">${BG.map((b,i)=>`<button data-i="${i}" style="background:${b}" class="${i?'':'on'}" aria-label="لون ${i+1}"></button>`).join('')}</div><button class="btn" id="stgo">نشر القصة</button>`);
+  $$('.sw-c button').forEach(b=>b.onclick=()=>{bg=+b.dataset.i;$$('.sw-c button').forEach(x=>x.classList.toggle('on',x===b))});
+  $('#stgo').onclick=async()=>{const t=$('#stt').value.trim();if(!t)return toast('اكتب نص القصة أولاً');
+    const{error}=await sb.from('stories').insert({user_id:UID,body:t,bg});if(error){toast('تعذر نشر القصة');return}closeSheet();await loadStories();toast('تم نشر قصتك ✨')}}
+function viewStory(w){const x=S.stories.find(y=>y.who===w);if(!x)return;sv={s:x,i:0,me:w==='me'};show('story');paint()}
+function paint(){clearTimeout(svT);const{s,i}=sv,it=s.items[i],nm=s.name;
+  $('#sbars').innerHTML=s.items.map((_,j)=>`<i><b style="width:${j<i?100:0}%;${j===i?'transition:width 4s linear':''}"></b></i>`).join('');
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{const b=$$('#sbars i b')[i];if(b)b.style.width='100%'}));
+  $('#sbody').style.background=BG[it.bg%BG.length];$('#stxt').textContent=it.txt;$('#snm').textContent=nm;$('#stm').textContent=tm(it.t);
+  const k=col(nm);$('#sav').style.cssText=`--c1:${k[0]};--c2:${k[1]}`;$('#sav').textContent=[...nm][0];
+  if(!sv.me&&!it.seen){it.seen=true;sb.from('story_views').insert({story_id:it.id,viewer_id:UID}).then(()=>{})}
+  s.seen=s.items.every(y=>y.seen);svT=setTimeout(nx,4000)}
+function renderCalls(){$('#calls').innerHTML='<div class="empty">المكالمات الحقيقية (صوت وفيديو) ستُضاف في مرحلة لاحقة</div>'}
 </script>
 </body>
 </html>
