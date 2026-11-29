@@ -206,8 +206,8 @@ $('#sendOtp').onclick=async()=>{const e=$('#lerr');e.textContent='';
   if(r.step==='add_email'){setMode('up');e.textContent='حسابك يحتاج بريداً إلكترونياً: أكمل بياناتك لتفعيله';return}
   ctx={phone,password,purpose:r.step==='login_code'?'login':'verify_email',hint:r.email_hint||body.email};openOtp()};
 function openOtp(){show('otp');$('#otpinfo').textContent='أرسلنا رمزاً مكوناً من 6 أرقام إلى '+ctx.hint;$('#oerr').textContent='';
-  const b=$('#boxes');b.innerHTML='';for(let i=0;i<6;i++){const x=document.createElement('input');x.maxLength=1;x.inputMode='numeric';x.autocomplete=i?'off':'one-time-code';x.setAttribute('aria-label','الرقم '+(i+1));b.appendChild(x)}
-  const a=$$('#boxes input');a.forEach((x,i)=>{x.oninput=()=>{x.value=x.value.replace(/\D/g,'');if(x.value&&a[i+1])a[i+1].focus();chk()};x.onkeydown=ev=>{if(ev.key==='Backspace'&&!x.value&&a[i-1])a[i-1].focus()};x.onpaste=ev=>{const d=(ev.clipboardData.getData('text')||'').replace(/\D/g,'').slice(0,6);if(!d)return;ev.preventDefault();a.forEach((y,j)=>y.value=d[j]||'');chk()}});
+  const b=$('#boxes');b.innerHTML='';for(let i=0;i<6;i++){const x=document.createElement('input');x.maxLength=6;x.inputMode='numeric';x.autocomplete=i?'off':'one-time-code';x.setAttribute('aria-label','الرقم '+(i+1));b.appendChild(x)}
+  const a=$$('#boxes input');a.forEach((x,i)=>{x.oninput=()=>{const d=x.value.replace(/\D/g,'');if(d.length>1){for(let k=0;k<d.length&&i+k<6;k++)a[i+k].value=d[k];a[Math.min(i+d.length,5)].focus()}else{x.value=d;if(d&&a[i+1])a[i+1].focus()}chk()};x.onkeydown=ev=>{if(ev.key==='Backspace'&&!x.value&&a[i-1])a[i-1].focus()};x.onpaste=ev=>{const d=(ev.clipboardData.getData('text')||'').replace(/\D/g,'').slice(0,6);if(!d)return;ev.preventDefault();a.forEach((y,j)=>y.value=d[j]||'');chk()}});
   a[0].focus();$('#verify').disabled=true;cap('cap2');startTimers()}
 const chk=()=>{$('#verify').disabled=$$('#boxes input').some(x=>!x.value)};
 function startTimers(){clearInterval(tmr);t0=Date.now();const f=()=>{const s=Math.floor((Date.now()-t0)/1000),cd=60-s,ex=600-s,rs=$('#resend');rs.disabled=cd>0;rs.textContent=cd>0?'إعادة الإرسال بعد '+cd+' ثانية':'إعادة إرسال الرمز';$('#exp').textContent=ex>0?'ينتهي الرمز خلال '+String(Math.floor(ex/60)).padStart(2,'0')+':'+String(ex%60).padStart(2,'0'):'انتهت صلاحية الرمز، أعد الإرسال';if(ex<-1)clearInterval(tmr)};f();tmr=setInterval(f,1000)}
@@ -216,7 +216,7 @@ $('#resend').onclick=async()=>{const e=$('#oerr');e.textContent='';const c=caps.
   if(!r.ok){e.textContent=ERR[r.error]||ERR.server_error;return}
   toast('تم إرسال رمز جديد',3000);startTimers()};
 $('#back1').onclick=()=>{clearInterval(tmr);ctx={};show('login')};
-$('#verify').onclick=async()=>{const e=$('#oerr');e.textContent='';const code=$$('#boxes input').map(x=>x.value).join('');
+$('#verify').onclick=async()=>{const e=$('#oerr');e.textContent='';const code=$$('#boxes input').map(x=>x.value.slice(0,1)).join('');
   busy(true,'#verify');const r=await api({action:'verify_code',purpose:ctx.purpose,phone:ctx.phone,password:ctx.password,code});
   if(!r.ok){busy(false,'#verify');e.textContent=ERR[r.error]||ERR.server_error;return}
   const{error}=await sb.auth.setSession({access_token:r.session.access_token,refresh_token:r.session.refresh_token});
