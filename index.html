@@ -225,9 +225,9 @@ $('#verify').onclick=async()=>{const e=$('#oerr');e.textContent='';const code=$$
 async function boot(){const{data}=await sb.auth.getSession();const ses=data&&data.session;if(!ses){show('login');return}
   UID=ses.user.id;K='nova_v2_'+UID;try{S=JSON.parse(localStorage.getItem(K))}catch(e){S=null}
   let name='مستخدم',bio='',phone='';
-  try{const[p,a]=await Promise.all([sb.from('profiles').select('display_name,bio,avatar_path').eq('id',UID).single(),sb.from('account_private').select('phone').eq('id',UID).single()]);if(p.data){name=p.data.display_name;bio=p.data.bio;AVP[UID]=p.data.avatar_path||''}if(a.data)phone=a.data.phone}catch(e){toast('تعذر تحميل الملف الشخصي')}
+  try{const[p,a]=await Promise.all([sb.from('profiles').select('display_name,bio,avatar_path,username').eq('id',UID).single(),sb.from('account_private').select('phone').eq('id',UID).single()]);if(p.data){name=p.data.display_name;bio=p.data.bio;AVP[UID]=p.data.avatar_path||'';UNAME=p.data.username||''}if(a.data)phone=a.data.phone}catch(e){toast('تعذر تحميل الملف الشخصي')}
   if(!S){S={chats:[],calls:[],stories:[],joined:{},notif:true};seed()}
-  S.chats=[];S.stories=[];S.name=name;S.bio=bio;S.phone=phone;save();enter();loadAll()}
+  S.chats=[];S.stories=[];S.name=name;S.bio=bio;S.phone=phone;S.username=UNAME;save();enter();loadAll();if(!UNAME)askUsername()}
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'){S=null;UID=null;show('login')}});
 window.addEventListener('load',boot);
 /* ---------- DATA ---------- */
@@ -322,7 +322,7 @@ function renderComm(){$('#comm').innerHTML=COMMS.map(c=>`<div class="row">${avat
     save();renderComm();renderList()})}
 
 /* settings */
-function renderSet(){$('#set').innerHTML=`<div class="row">${avatar({name:S.name,img:avUrl(UID)})}<div class="mid"><div class="nm">${esc(S.name)}</div><div class="pv" dir="ltr" style="text-align:right">${esc(S.phone)}</div><div class="pv">${esc(S.bio)}</div></div></div>
+function renderSet(){$('#set').innerHTML=`<div class="row">${avatar({name:S.name,img:avUrl(UID)})}<div class="mid"><div class="nm">${esc(S.name)}</div><div class="pv" dir="ltr" style="text-align:right">${esc(S.phone)}</div><div class="pv" dir="ltr" style="text-align:right">@${esc(S.username||"")}</div><div class="pv">${esc(S.bio)}</div></div></div>
 <button class="set" id="sav2"><span>تغيير الصورة الشخصية</span><span>📷</span></button>
 <button class="set" id="sn"><span>تعديل الاسم والنبذة</span><span>›</span></button>
 <button class="set" id="sf"><span>الإشعارات</span><span class="sw ${S.notif?'on':''}"></span></button>
@@ -373,7 +373,7 @@ function subscribe(){sb.channel('nova-'+UID)
 const oid=f=>f.requester_id===UID?f.addressee_id:f.requester_id;
 const frow=(id,b)=>`<div class="row" style="cursor:default">${avatar({name:dn(id),img:avUrl(id)})}<div class="mid"><div class="nm">${esc(dn(id))}</div></div>${b}</div>`;
 function friendsSheet(){const acc=fr.filter(f=>f.status==='accepted'),inc=fr.filter(f=>f.status==='pending'&&f.addressee_id===UID),out=fr.filter(f=>f.status==='pending'&&f.requester_id===UID);
-  sheet(`<b>الأصدقاء</b><input id="fq" placeholder="ابحث عن مستخدم بالاسم…" maxlength="24"><div id="fres"></div>
+  sheet(`<b>الأصدقاء</b><input id="fq" placeholder="ابحث باسم المستخدم (مثل ali_99)…" maxlength="20" dir="ltr" autocapitalize="none"><div id="fres"></div>
   ${inc.length?'<b>طلبات واردة</b>'+inc.map(f=>frow(f.requester_id,`<button class="pill on" data-ac="${f.id}">قبول</button><button class="pill" data-dc="${f.id}">رفض</button>`)).join(''):''}
   <b>أصدقائي</b>${acc.length?acc.map(f=>frow(oid(f),`<button class="pill on" data-chat="${oid(f)}">محادثة</button>`)).join(''):'<div class="mut">لا يوجد أصدقاء بعد</div>'}
   ${out.length?'<b>طلبات مرسلة</b>'+out.map(f=>frow(f.addressee_id,'<span class="mut">بانتظار القبول</span>')).join(''):''}
@@ -386,10 +386,10 @@ $('#sheet').addEventListener('click',async e=>{const b=e.target.closest('button'
   else if(d.chat){const{data,error}=await sb.rpc('create_direct_chat',{other:d.chat});if(error){toast('تعذر فتح المحادثة');return}closeSheet();await loadChats();openChat(data)}
   else if(b.id==='newg')groupSheet();
   else if(b.id==='mkg'){const n=$('#gn').value.trim();if(!n)return toast('اكتب اسم المجموعة');const{data,error}=await sb.rpc('create_group',{p_name:n,p_members:$$('.gm:checked').map(x=>x.value)});if(error){toast('تعذر إنشاء المجموعة');return}closeSheet();await loadChats();openChat(data)}});
-document.addEventListener('input',e=>{if(e.target.id!=='fq')return;clearTimeout(sT);const q=e.target.value.trim().replace(/[%_\\]/g,'');if(q.length<2){$('#fres').innerHTML='';return}
-  sT=setTimeout(async()=>{const{data,error}=await sb.from('profiles').select('id,display_name').ilike('display_name',q+'%').neq('id',UID).limit(10);if(error){$('#fres').innerHTML='<div class="err">تعذر البحث</div>';return}
+document.addEventListener('input',e=>{if(e.target.id!=='fq')return;clearTimeout(sT);const q=e.target.value.trim().replace(/[%\\]/g,'');if(q.length<2){$('#fres').innerHTML='';return}
+  sT=setTimeout(async()=>{const{data,error}=await sb.from('profiles').select('id,display_name,username').ilike('username',q.toLowerCase()+'%').not('username','is',null).neq('id',UID).limit(10);if(error){$('#fres').innerHTML='<div class="err">تعذر البحث</div>';return}
     const rel=new Set(fr.flatMap(f=>[f.requester_id,f.addressee_id]));
-    $('#fres').innerHTML=(data||[]).filter(p=>!rel.has(p.id)).map(p=>`<div class="row" style="cursor:default">${avatar({name:p.display_name})}<div class="mid"><div class="nm">${esc(p.display_name)}</div></div><button class="pill on" data-add="${p.id}">إضافة</button></div>`).join('')||'<div class="mut">لا نتائج</div>'},350)});
+    $('#fres').innerHTML=(data||[]).filter(p=>!rel.has(p.id)).map(p=>`<div class="row" style="cursor:default">${avatar({name:p.display_name})}<div class="mid"><div class="nm">${esc(p.display_name)}</div><div class="pv" dir="ltr" style="text-align:right">@${esc(p.username)}</div></div><button class="pill on" data-add="${p.id}">إضافة</button></div>`).join('')||'<div class="mut">لا نتائج</div>'},350)});
 $('#fab').onclick=async()=>{await loadFriends();friendsSheet()};
 $('#bell').onclick=async()=>{sheet('<b>الإشعارات</b>'+(notifs.length?notifs.map(n=>`<div class="row" style="cursor:default"><div class="mid"><div class="nm">${esc(notifText(n))}</div><div class="pv">${tm(n.created_at)}</div></div></div>`).join(''):'<div class="mut">لا توجد إشعارات</div>'));
   if(notifs.some(n=>!n.read_at)){await sb.from('notifications').update({read_at:new Date().toISOString()}).is('read_at',null).eq('user_id',UID);notifs.forEach(n=>n.read_at=n.read_at||'x');bell()}};
@@ -438,6 +438,15 @@ $('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
       const r=await sb.from('messages').insert({conversation_id:c.id,sender_id:UID,kind:'image',attachment_path:p});if(r.error)throw r.error;
       c.msgs.push({from:'me',t:Date.now(),txt:'',kind:'image',path:p});if(cur===c)drawMsgs();renderList()}
   }catch(err){toast('تعذر رفع الصورة')}};
+
+/* ---------- USERNAME (unique, permanent) ---------- */
+let UNAME='';
+function askUsername(){sheet(`<b>اختر اسم مستخدم</b><p class="mut">حروف إنجليزية صغيرة وأرقام و _ (من 3 إلى 20). يستعمله أصدقاؤك للبحث عنك، ولا يمكن تغييره لاحقاً.</p><input id="un" dir="ltr" maxlength="20" autocapitalize="none" autocomplete="off" placeholder="ali_99"><div class="err" id="unerr" role="alert"></div><button class="btn" id="ungo">حفظ</button>`);
+  $('#un').oninput=e=>{e.target.value=e.target.value.toLowerCase().replace(/[^a-z0-9_]/g,'')};
+  $('#ungo').onclick=async()=>{const u=$('#un').value;if(!/^[a-z0-9_]{3,20}$/.test(u)){$('#unerr').textContent='من 3 إلى 20 حرفاً: a-z و 0-9 و _ فقط';return}
+    const{error}=await sb.from('profiles').update({username:u}).eq('id',UID);
+    if(error){$('#unerr').textContent=error.code==='23505'?'هذا الاسم مستخدم، اختر غيره':error.code==='23514'?'هذا الاسم غير مسموح':'تعذر الحفظ، حاول مجدداً';return}
+    UNAME=u;S.username=u;closeSheet();renderSet();toast('تم حفظ اسم المستخدم',2500)}}
 </script>
 </body>
 </html>
