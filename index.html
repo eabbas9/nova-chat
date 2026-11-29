@@ -214,7 +214,7 @@ function startTimers(){clearInterval(tmr);t0=Date.now();const f=()=>{const s=Mat
 $('#resend').onclick=async()=>{const e=$('#oerr');e.textContent='';const c=caps.cap2;if(!c.tok){e.textContent='أكمل مربع التحقق أولاً';return}
   const r=await api({action:'resend',phone:ctx.phone,password:ctx.password,captcha:capUse(c)});
   if(!r.ok){e.textContent=ERR[r.error]||ERR.server_error;return}
-  toast('تم إرسال رمز جديد',3000);startTimers()};
+  ctx.purpose=r.step==='login_code'?'login':'verify_email';if(r.email_hint)$('#otpinfo').textContent='أرسلنا رمزاً مكوناً من 6 أرقام إلى '+r.email_hint;toast('تم إرسال رمز جديد',3000);startTimers()};
 $('#back1').onclick=()=>{clearInterval(tmr);ctx={};show('login')};
 $('#verify').onclick=async()=>{const e=$('#oerr');e.textContent='';const code=$$('#boxes input').map(x=>x.value.slice(0,1)).join('');
   busy(true,'#verify');const r=await api({action:'verify_code',purpose:ctx.purpose,phone:ctx.phone,password:ctx.password,code});
