@@ -86,6 +86,10 @@ h1{font-size:26px}.mut{color:var(--mut);font-size:14px}
 .mid-b{width:54px;height:54px;margin:0;border:0;font-size:26px;box-shadow:0 0 22px rgba(139,61,255,.65)}
 .list{padding-bottom:116px}
 .fab{bottom:calc(96px + var(--safe-b))}
+.qt{border-inline-start:3px solid var(--pri2);padding:2px 8px;margin-bottom:4px;font-size:12px;background:rgba(255,255,255,.08);border-radius:6px;max-height:44px;overflow:hidden}.qt b{display:block;color:var(--pri2)}
+#replybar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--card2);border-top:1px solid var(--line)}#replybar.hid{display:none}#replybar .rb{flex:1;min-width:0}#replybar .rb b{display:block;font-size:12px;color:var(--pri2)}#replybar .rb span{display:block;font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pinbar{display:flex;gap:8px;align-items:center;padding:7px 12px;background:var(--card);border-bottom:1px solid var(--line);font-size:13px}#pinbar.hid{display:none}
+.rxs{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.rxc{background:rgba(255,255,255,.14);border-radius:12px;padding:1px 7px;font-size:12px;cursor:pointer}.rxc.mine{background:rgba(194,91,255,.45)}
 </style>
 </head>
 <body>
@@ -155,8 +159,8 @@ h1{font-size:26px}.mut{color:var(--mut);font-size:14px}
 <!-- CHAT -->
 <section class="scr" id="chat" style="z-index:20;background:var(--bg)">
   <div class="chead"><button id="cback" class="ib" aria-label="رجوع">→</button><div class="av" id="cav"></div><div class="t"><b id="cnm"></b><small id="cst"></small></div>
-    <button class="ib" id="cvoice" aria-label="اتصال صوتي">📞</button><button class="ib" id="cvideo" aria-label="اتصال فيديو">🎥</button><button class="ib" id="cmore" aria-label="المزيد" style="display:none">⋮</button></div>
-  <div class="msgs" id="msgs"></div>
+    <button class="ib" id="cvoice" aria-label="اتصال صوتي">📞</button><button class="ib" id="cvideo" aria-label="اتصال فيديو">🎥</button><button class="ib" id="csearch" aria-label="بحث" style="display:grid">🔍</button><button class="ib" id="cmore" aria-label="المزيد" style="display:none">⋮</button></div>
+  <div id="pinbar" class="hid"></div><div class="msgs" id="msgs"></div><div id="replybar" class="hid"></div>
   <div class="cin" id="cin"><button class="send" id="matt" type="button" aria-label="إرفاق صورة" style="background:var(--card2)">📷</button><input id="mi" placeholder="اكتب رسالة…" autocomplete="off"><button class="send" id="msend" aria-label="إرسال">➤</button></div>
 </section>
 
@@ -376,7 +380,7 @@ async function send(){const v=$('#mi').value.trim();if(!v||!cur)return;if(!navig
 function subscribe(){sb.channel('nova-'+UID)
   .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},async p=>{const m=p.new;if(m.sender_id===UID)return;await names([m.sender_id]);
     let c=S.chats.find(x=>x.id===m.conversation_id);if(!c){await loadChats();c=S.chats.find(x=>x.id===m.conversation_id);if(!c)return}
-    c.msgs.push({id:m.id,from:dn(m.sender_id),t:new Date(m.created_at).getTime(),txt:m.body||'',kind:m.kind,path:m.attachment_path});
+    c.msgs.push({id:m.id,from:dn(m.sender_id),t:new Date(m.created_at).getTime(),txt:m.body||'',kind:m.kind,path:m.attachment_path,reply:replyOf(m.reply_to,c)});
     if(cur&&cur.id===c.id){drawMsgs();markRead(c)}else{c.unread=(c.unread||0)+1;renderList()}})
   .on('postgres_changes',{event:'INSERT',schema:'public',table:'conversation_members',filter:'user_id=eq.'+UID},()=>loadChats())
   .on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications',filter:'user_id=eq.'+UID},async p=>{await names([p.new.data&&p.new.data.from]);notifs.unshift(p.new);bell();toast(notifText(p.new),3000)})
@@ -478,7 +482,6 @@ function dropMsg(id){S.chats.forEach(c=>{const k=c.msgs.findIndex(x=>x.id===id);
   if(cur.other&&BL.has(cur.other)){$('#cin').style.display='none';$('#cst').textContent='محظور';return}
   if(cur.type==='chat'&&cur.other){const c=cur;const{data}=await sb.rpc('last_seen_of',{u:c.other});
     if(cur===c)$('#cst').textContent=data?(Date.now()-new Date(data)<12e4?'متصل الآن':'آخر ظهور '+new Date(data).toLocaleString('ar-IQ',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})):''}}}
-$('#msgs').addEventListener('click',e=>{const m=e.target.closest('.m.me[data-id]');if(!m)return;sheet(`<b>الرسالة</b><button class="btn" id="mdel" data-id="${m.dataset.id}" style="background:#c93a52">🗑️ حذف الرسالة للجميع</button><button class="pill" id="mno">إلغاء</button>`)});
 $('#cmore').onclick=()=>{if(!cur)return;
   if(cur.type==='chat'&&cur.other){const b=BL.has(cur.other);sheet(`<b>${esc(cur.name)}</b><button class="btn" id="${b?'unblk':'blk'}">${b?'إلغاء الحظر':'🚫 حظر المستخدم'}</button><button class="pill" id="mno">إغلاق</button>`)}
   else if(cur.type==='group')sheet(`<b>${esc(cur.name)}</b><button class="btn" id="lvg" style="background:#c93a52">مغادرة المجموعة</button><button class="pill" id="mno">إغلاق</button>`)};
@@ -550,6 +553,84 @@ $('#sheet').addEventListener('click',async e=>{const b=e.target.closest('button'
   else if(d.rm){if(!confirm('طرد هذا العضو؟'))return;const{error}=await sb.rpc('remove_member',{cid:cur.id,u:d.rm});if(error)toast('تعذر التنفيذ');else cur.count=Math.max(0,cur.count-1);membersSheet()}
   else if(b.id==='amgo'){const ids=$$('.am:checked').map(x=>x.value);if(!ids.length)return toast('اختر أصدقاء أولاً');
     const{error}=await sb.rpc('add_members',{cid:cur.id,uids:ids});if(error){toast('تعذرت الإضافة');return}cur.count+=ids.length;toast('تمت الإضافة',2000);membersSheet()}});
+
+/* ---------- MESSAGE FEATURES: reply, edit, reactions, read receipts, typing, search, pin ---------- */
+let REPLY=null,EDIT=null,typCh=null,typT=0,typTm,mqT;const RX={};
+const replyOf=(id,c)=>{const p=id&&c.msgs.find(x=>x.id===id);return p?{txt:p.txt,kind:p.kind,who:p.from==='me'?'أنت':p.from}:null};
+function clrBar(){REPLY=null;EDIT=null;const b=$('#replybar');if(b){b.classList.add('hid');b.innerHTML=''}}
+function showBar(t,x){$('#replybar').innerHTML=`<div class="rb"><b>${esc(t)}</b><span>${esc(x)}</span></div><button class="ib" id="rbx" aria-label="إلغاء">✕</button>`;$('#replybar').classList.remove('hid')}
+function rxChips(id){const a=RX[id];if(!a||!a.length)return'';const g={};a.forEach(r=>{(g[r.emoji]=g[r.emoji]||[]).push(r.user_id)});return `<div class="rxs">${Object.entries(g).map(([e,u])=>`<span class="rxc${u.includes(UID)?' mine':''}" data-m="${id}" data-e="${e}">${e} ${u.length}</span>`).join('')}</div>`}
+async function loadRx(c){Object.keys(RX).forEach(k=>delete RX[k]);const ids=c.msgs.map(m=>m.id).filter(Boolean);if(!ids.length)return;
+  const{data}=await sb.from('message_reactions').select('message_id,user_id,emoji').in('message_id',ids);(data||[]).forEach(r=>(RX[r.message_id]=RX[r.message_id]||[]).push({user_id:r.user_id,emoji:r.emoji}))}
+async function toggleRx(mid,emo){const a=RX[mid]||[],mine=a.find(r=>r.user_id===UID);
+  if(mine&&mine.emoji===emo){RX[mid]=a.filter(r=>r!==mine);drawMsgs();await sb.from('message_reactions').delete().eq('message_id',mid).eq('user_id',UID)}
+  else if(mine){mine.emoji=emo;drawMsgs();await sb.from('message_reactions').update({emoji:emo}).eq('message_id',mid).eq('user_id',UID)}
+  else{(RX[mid]=a).push({user_id:UID,emoji:emo});drawMsgs();const{error}=await sb.from('message_reactions').insert({message_id:mid,user_id:UID,emoji:emo});if(error){RX[mid]=a.filter(r=>r.user_id!==UID);drawMsgs();toast('تعذر التفاعل')}}}
+async function loadMsgs(c){const{data,error}=await sb.from('messages').select('id,sender_id,body,created_at,kind,attachment_path,edited_at,parent:reply_to(body,kind,sender_id)').eq('conversation_id',c.id).order('created_at',{ascending:false}).limit(100);
+  if(error){toast('تعذر تحميل الرسائل');return}const m=data.reverse();
+  await names([...m.map(x=>x.sender_id),...m.filter(x=>x.parent).map(x=>x.parent.sender_id)]);
+  c.msgs=m.map(x=>({id:x.id,from:x.sender_id===UID?'me':dn(x.sender_id),t:new Date(x.created_at).getTime(),txt:x.body||'',kind:x.kind,path:x.attachment_path,edited:!!x.edited_at,
+    reply:x.parent?{txt:x.parent.body||'',kind:x.parent.kind,who:x.parent.sender_id===UID?'أنت':dn(x.parent.sender_id)}:null}));
+  await loadRx(c);if(cur===c)drawMsgs()}
+function drawMsgs(){const e=$('#msgs'),near=e.scrollHeight-e.scrollTop-e.clientHeight<140,rd=cur.otherRead?new Date(cur.otherRead).getTime():0;
+  e.innerHTML=cur.msgs.map(m=>{const me=m.from==='me';
+    const q=m.reply?`<div class="qt"><b>${esc(m.reply.who||'')}</b>${esc(m.reply.kind==='image'?'📷 صورة':(m.reply.txt||''))}</div>`:'';
+    const body=m.kind==='image'?`<img data-p="${esc(m.path)}" alt="صورة">`:esc(m.txt);
+    const tick=me&&cur.type==='chat'?(m.t<=rd?' <span style="color:#7fd8ff">✓✓</span>':' ✓'):'';
+    return `<div class="m ${me?'me':'th'}"${m.id?` data-id="${m.id}"`:''}>${cur.type==='group'&&!me?`<div class="who">${esc(m.from)}</div>`:''}${q}${body}${rxChips(m.id)}<small>${m.edited?'معدّلة · ':''}${tm(m.t)}${tick}</small></div>`}).join('');
+  signImgs();if(near||!e.dataset.init){e.scrollTop=e.scrollHeight;e.dataset.init='1'}}
+async function send(){const v=$('#mi').value.trim();if(!v||!cur)return;if(!navigator.onLine){toast('لا يوجد اتصال بالإنترنت');return}const c=cur;
+  if(EDIT){const id=EDIT.id;clrBar();const{error}=await sb.from('messages').update({body:v}).eq('id',id);if(error){toast('تعذر التعديل');return}
+    const m=c.msgs.find(x=>x.id===id);if(m){m.txt=v;m.edited=true}$('#mi').value='';drawMsgs();renderList();return}
+  $('#mi').value='';const rp=REPLY;clrBar();
+  const t={from:'me',t:Date.now(),txt:v,reply:rp?{txt:rp.txt,who:rp.who,kind:rp.kind}:null};c.msgs.push(t);drawMsgs();
+  const row={conversation_id:c.id,sender_id:UID,body:v};if(rp)row.reply_to=rp.id;
+  const{data:ins,error}=await sb.from('messages').insert(row).select('id').single();
+  if(error){c.msgs.pop();if(cur===c)drawMsgs();$('#mi').value=v;toast('فشل الإرسال، حاول مجدداً');return}
+  t.id=ins&&ins.id;if(cur===c)drawMsgs();renderList()}
+/* pinned message */
+const pinOK=()=>cur&&(cur.type==='chat'||cur.role==='owner'||cur.role==='admin');
+async function loadPin(c){const bar=$('#pinbar');bar.classList.add('hid');bar.innerHTML='';
+  const{data}=await sb.from('conversations').select('pinned_message_id').eq('id',c.id).maybeSingle();const pid=data&&data.pinned_message_id;if(!pid)return;
+  const{data:m}=await sb.from('messages').select('body,kind').eq('id',pid).maybeSingle();if(!m||cur!==c)return;
+  bar.innerHTML=`📌 <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.kind==='image'?'📷 صورة':(m.body||''))}</span>${pinOK()?'<button class="ib" id="unpin" style="width:30px;height:30px;font-size:13px" aria-label="إلغاء التثبيت">✕</button>':''}`;bar.classList.remove('hid')}
+/* typing + read receipts on open */
+function typJoin(c){if(typCh){sb.removeChannel(typCh);typCh=null}
+  typCh=sb.channel('typing-'+c.id).on('broadcast',{event:'typing'},p=>{if(!cur||cur.id!==c.id||p.payload.u===UID)return;$('#cst').textContent='يكتب…';clearTimeout(typTm);typTm=setTimeout(()=>{if(cur)$('#cst').textContent=cur._st||''},3000)}).subscribe()}
+$('#mi').addEventListener('input',()=>{if(!typCh||!cur||Date.now()-typT<2500)return;typT=Date.now();typCh.send({type:'broadcast',event:'typing',payload:{u:UID}})});
+{const _o3=openChat;openChat=async function(id){clrBar();await _o3(id);if(!cur)return;const c=cur;loadPin(c);typJoin(c);
+  if(c.type==='chat'&&c.other){const{data}=await sb.from('conversation_members').select('last_read_at').eq('conversation_id',c.id).neq('user_id',UID).maybeSingle();c.otherRead=data&&data.last_read_at;if(cur===c)drawMsgs()}
+  c._st=$('#cst').textContent}}
+/* live updates */
+{const _s3=subscribe;subscribe=function(){_s3();sb.channel('ev-'+UID)
+  .on('postgres_changes',{event:'UPDATE',schema:'public',table:'messages'},p=>{const n=p.new;S.chats.forEach(c=>{const m=c.msgs.find(x=>x.id===n.id);if(m&&n.body!==undefined){m.txt=n.body;m.edited=!!n.edited_at}});if(cur)drawMsgs();renderList()})
+  .on('postgres_changes',{event:'UPDATE',schema:'public',table:'conversation_members'},p=>{const n=p.new;if(n.user_id!==UID&&cur&&cur.id===n.conversation_id){cur.otherRead=n.last_read_at;drawMsgs()}})
+  .on('postgres_changes',{event:'*',schema:'public',table:'message_reactions'},p=>{const n=p.new&&p.new.message_id?p.new:p.old;if(!n||(p.new&&p.new.user_id===UID)||(p.old&&p.old.user_id===UID&&p.eventType==='DELETE'))return;
+    const id=n.message_id;let a=RX[id]||[];a=a.filter(r=>r.user_id!==n.user_id);if(p.eventType!=='DELETE')a.push({user_id:p.new.user_id,emoji:p.new.emoji});RX[id]=a;if(cur&&cur.msgs.some(m=>m.id===id))drawMsgs()})
+  .subscribe()}}
+{const _s4=subscribe}
+/* message actions sheet */
+$('#msgs').addEventListener('click',e=>{const ch=e.target.closest('.rxc');if(ch){toggleRx(ch.dataset.m,ch.dataset.e);return}
+  const el=e.target.closest('.m[data-id]');if(!el||!cur)return;const m=cur.msgs.find(x=>x.id===el.dataset.id);if(!m)return;
+  const me=m.from==='me',adm=cur.role==='owner'||cur.role==='admin',canReply=cur.type!=='channel'||adm,id=`data-m="${m.id}"`;
+  sheet(`<div style="display:flex;justify-content:space-around;font-size:26px">${['👍','❤️','😂','😮','😢','🙏'].map(x=>`<button data-rx="${x}" ${id}>${x}</button>`).join('')}</div>${canReply?`<button class="set" data-ma="reply" ${id}><span>رد</span><span>↩️</span></button>`:''}${m.kind!=='image'?`<button class="set" data-ma="copy" ${id}><span>نسخ</span><span>📋</span></button>`:''}${me&&m.kind!=='image'?`<button class="set" data-ma="edit" ${id}><span>تعديل</span><span>✏️</span></button>`:''}${pinOK()?`<button class="set" data-ma="pin" ${id}><span>تثبيت</span><span>📌</span></button>`:''}${me||adm?`<button class="set" data-ma="del" ${id} style="color:#ff6b86"><span>حذف للجميع</span><span>🗑️</span></button>`:''}`)});
+$('#sheet').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!cur)return;const d=b.dataset;
+  if(d.rx){closeSheet();toggleRx(d.m,d.rx);return}
+  if(d.go){closeSheet();const el=$('#msgs [data-id="'+d.go+'"]');if(el){el.scrollIntoView({block:'center'});el.style.outline='2px solid var(--pri2)';setTimeout(()=>el.style.outline='',1500)}else toast('الرسالة أقدم من المحمّلة');return}
+  if(!d.ma)return;const m=cur.msgs.find(x=>x.id===d.m);if(!m)return;closeSheet();
+  if(d.ma==='reply'){REPLY={id:m.id,txt:m.txt,kind:m.kind,who:m.from==='me'?'أنت':m.from};showBar('رد على '+REPLY.who,m.kind==='image'?'📷 صورة':m.txt);$('#mi').focus()}
+  else if(d.ma==='copy'){try{await navigator.clipboard.writeText(m.txt);toast('تم النسخ',1500)}catch(x){toast('تعذر النسخ')}}
+  else if(d.ma==='edit'){EDIT={id:m.id};showBar('تعديل الرسالة',m.txt);$('#mi').value=m.txt;$('#mi').focus()}
+  else if(d.ma==='pin'){const{error}=await sb.rpc('pin_message',{cid:cur.id,mid:m.id});if(error)toast('تعذر التثبيت');else loadPin(cur)}
+  else if(d.ma==='del'){const{error}=await sb.from('messages').delete().eq('id',m.id);if(error){toast('تعذر الحذف');return}dropMsg(m.id);toast('تم الحذف',1500)}});
+document.addEventListener('click',async e=>{if(e.target.closest('#rbx')){if(EDIT)$('#mi').value='';clrBar()}
+  else if(e.target.closest('#unpin')&&cur){const{error}=await sb.rpc('pin_message',{cid:cur.id,mid:null});if(error)toast('تعذر الإلغاء');else loadPin(cur)}});
+/* search inside a chat */
+$('#csearch').onclick=()=>{if(cur)sheet('<b>بحث بالمحادثة</b><input id="mq" placeholder="اكتب كلمة…" maxlength="40"><div id="mres"></div>')};
+document.addEventListener('input',e=>{if(e.target.id!=='mq')return;clearTimeout(mqT);const q=e.target.value.trim().replace(/[%\\]/g,'');if(q.length<2){$('#mres').innerHTML='';return}
+  mqT=setTimeout(async()=>{const c=cur;if(!c)return;const{data,error}=await sb.from('messages').select('id,sender_id,body,created_at').eq('conversation_id',c.id).ilike('body','%'+q+'%').order('created_at',{ascending:false}).limit(30);
+    if(error){$('#mres').innerHTML='<div class="err">تعذر البحث</div>';return}await names((data||[]).map(m=>m.sender_id));
+    $('#mres').innerHTML=(data||[]).map(m=>`<button class="row" data-go="${m.id}"><div class="mid"><div class="nm">${esc(m.sender_id===UID?'أنت':dn(m.sender_id))}</div><div class="pv">${esc(m.body)}</div></div><span class="mut">${tm(m.created_at)}</span></button>`).join('')||'<div class="mut">لا نتائج</div>'},350)});
 </script>
 </body>
 </html>
