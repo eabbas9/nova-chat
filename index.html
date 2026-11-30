@@ -134,7 +134,7 @@ h1{font-size:26px}.mut{color:var(--mut);font-size:14px}
   <div class="pane on" id="p-chats">
     <div class="stories" id="stories"></div>
     <div class="pills" id="pills">
-      <button class="pill on" data-f="all">الكل</button><button class="pill" data-f="chat">المحادثات</button><button class="pill" data-f="group">المجموعات</button><button class="pill" data-f="channel">القنوات</button>
+      <button class="pill on" data-f="all">الكل</button><button class="pill" data-f="chat">المحادثات</button><button class="pill" data-f="group">المجموعات</button><button class="pill" data-f="channel">القنوات</button><button class="pill" data-f="arch">الأرشيف</button>
     </div>
     <div class="list" id="clist"></div>
     <button class="fab" id="fab" aria-label="محادثة جديدة">✏️</button>
@@ -390,7 +390,7 @@ function friendsSheet(){const acc=fr.filter(f=>f.status==='accepted'),inc=fr.fil
   ${inc.length?'<b>طلبات واردة</b>'+inc.map(f=>frow(f.requester_id,`<button class="pill on" data-ac="${f.id}">قبول</button><button class="pill" data-dc="${f.id}">رفض</button>`)).join(''):''}
   <b>أصدقائي</b>${acc.length?acc.map(f=>frow(oid(f),`<button class="pill on" data-chat="${oid(f)}">محادثة</button>`)).join(''):'<div class="mut">لا يوجد أصدقاء بعد</div>'}
   ${out.length?'<b>طلبات مرسلة</b>'+out.map(f=>frow(f.addressee_id,'<span class="mut">بانتظار القبول</span>')).join(''):''}
-  <button class="pill" id="newg">👥 مجموعة جديدة</button>`)}
+  <button class="pill" id="newg">👥 مجموعة جديدة</button><button class="pill" id="newch">📢 قناة جديدة</button><button class="pill" id="fndch">🔎 قنوات عامة</button>`)}
 function groupSheet(){const a=fr.filter(f=>f.status==='accepted').map(oid);
   sheet(`<b>مجموعة جديدة</b><input id="gn" placeholder="اسم المجموعة" maxlength="40">${a.map(i=>`<label class="row" style="cursor:pointer"><input type="checkbox" class="gm" value="${i}" style="width:auto"><div class="mid"><div class="nm">${esc(dn(i))}</div></div></label>`).join('')||'<div class="mut">أضف أصدقاء أولاً</div>'}<button class="btn" id="mkg">إنشاء</button>`)}
 $('#sheet').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
@@ -489,8 +489,67 @@ $('#sheet').addEventListener('click',async e=>{const b=e.target.closest('button'
   else if(b.id==='blk'){const{error}=await sb.from('blocks').insert({blocker_id:UID,blocked_id:cur.other});if(error){toast('تعذر الحظر');return}BL.add(cur.other);closeSheet();toast('تم حظر المستخدم',2500);openChat(cur.id)}
   else if(b.id==='unblk'){const{error}=await sb.from('blocks').delete().eq('blocker_id',UID).eq('blocked_id',cur.other);if(error){toast('تعذر إلغاء الحظر');return}BL.delete(cur.other);closeSheet();openChat(cur.id)}
   else if(b.dataset.ub){const{error}=await sb.from('blocks').delete().eq('blocker_id',UID).eq('blocked_id',b.dataset.ub);if(error){toast('تعذر إلغاء الحظر');return}BL.delete(b.dataset.ub);blSheet()}
-  else if(b.id==='lvg'){const{error}=await sb.from('conversation_members').delete().eq('conversation_id',cur.id).eq('user_id',UID);if(error){toast('تعذر المغادرة');return}closeSheet();cur=null;show('app');await loadChats()}});
+  else if(b.id==='lvg'){if(cur.role==='owner'){toast('المالك لا يستطيع المغادرة، يمكنك حذف المجموعة');return}const{error}=await sb.from('conversation_members').delete().eq('conversation_id',cur.id).eq('user_id',UID);if(error){toast('تعذر المغادرة');return}closeSheet();cur=null;show('app');await loadChats()}});
 document.addEventListener('click',e=>{if(e.target.closest('#sbl'))blSheet();else if(e.target.closest('#sls')){SLS=!SLS;renderSet();sb.from('profiles').update({show_last_seen:SLS}).eq('id',UID).then(r=>{if(r.error){SLS=!SLS;renderSet();toast('تعذر الحفظ')}})}});
+
+/* ---------- GROUPS & CHANNELS ---------- */
+const pubUrl=p=>sb.storage.from('avatars').getPublicUrl(p).data.publicUrl;
+async function loadChats(){const{data,error}=await sb.rpc('get_my_chats');if(error){toast('تعذر تحميل المحادثات');return}
+  await names(data.map(r=>r.other_id));
+  S.chats=data.map(r=>({other:r.other_id,id:r.conversation_id,type:r.type==='direct'?'chat':r.type,
+    name:r.type==='direct'?(r.other_name||'مستخدم'):(r.name||'—'),desc:r.description||'',handle:r.handle||'',role:r.my_role,
+    pin:r.pinned,muted:r.muted,arch:r.archived,unread:Number(r.unread)||0,count:Number(r.member_count)||0,
+    img:r.type==='direct'?avUrl(r.other_id):(r.avatar_path?pubUrl(r.avatar_path):''),
+    msgs:r.last_at?[{from:r.last_sender===UID?'me':'o',t:new Date(r.last_at).getTime(),txt:r.last_body||''}]:[]}));renderList()}
+function renderList(){const q=($('#q').value||'').trim().toLowerCase();
+  const a=S.chats.filter(c=>(flt==='arch'?c.arch:(!c.arch&&(flt==='all'||c.type===flt)))&&c.name.toLowerCase().includes(q)).sort((x,y)=>(y.pin?1:0)-(x.pin?1:0)||lt(y)-lt(x));
+  $('#clist').innerHTML=a.length?a.map(c=>{const m=c.msgs[c.msgs.length-1];return `<button class="row" data-id="${c.id}">${avatar(c)}<div class="mid"><div class="nm">${c.type==='channel'?'📢 ':''}${esc(c.name)}${c.pin?' 📌':''}${c.muted?' 🔕':''}</div><div class="pv">${esc(last(c))}</div></div><div class="meta"><span>${m?tm(m.t):''}</span>${c.unread?`<span class="un" style="${c.muted?'background:#6b5c8f':''}">${c.unread}</span>`:''}</div></button>`}).join(''):'<div class="empty">لا توجد محادثات هنا</div>';
+  $$('#clist .row').forEach(r=>r.onclick=()=>openChat(r.dataset.id))}
+{const _o=openChat;openChat=async function(id){await _o(id);if(!cur)return;
+  if(cur.type==='channel'){$('#cst').textContent=cur.count+' مشترك';$('#cmore').style.display='grid';if(!(cur.role==='owner'||cur.role==='admin'))$('#cin').style.display='none'}
+  else if(cur.type==='group')$('#cst').textContent=cur.count+' أعضاء'}}
+{const t=$('#cnm').parentElement;t.style.cursor='pointer';t.onclick=()=>infoSheet();
+ const _cm=$('#cmore').onclick;$('#cmore').onclick=()=>{if(cur&&cur.type!=='chat')infoSheet();else if(_cm)_cm()}}
+function infoSheet(){const c=cur;if(!c)return;const adm=c.role==='owner'||c.role==='admin',own=c.role==='owner',grp=c.type!=='chat';
+  const tg=(k,l)=>`<button class="set" data-tg="${k}"><span>${l}</span><span class="sw ${c[k]?'on':''}"></span></button>`;
+  sheet(`<div style="display:flex;justify-content:center;transform:scale(1.4);margin:14px 0 8px">${avatar(c)}</div><div style="text-align:center"><b style="font-size:18px">${esc(c.name)}</b>${c.handle?`<div class="mut" dir="ltr">@${esc(c.handle)}</div>`:''}${c.desc?`<p class="mut">${esc(c.desc)}</p>`:''}${grp?`<div class="mut">${c.count} ${c.type==='channel'?'مشترك':'عضو'}</div>`:''}</div>${tg('pin','تثبيت المحادثة')}${tg('muted','كتم الإشعارات')}${tg('arch','أرشفة')}${grp&&adm?'<button class="set" data-act="edit"><span>تعديل الاسم والوصف</span><span>✏️</span></button><button class="set" data-act="img"><span>تغيير الصورة</span><span>🖼️</span></button><button class="set" data-act="add"><span>إضافة أعضاء</span><span>➕</span></button>':''}${grp&&(adm||c.type==='group')?'<button class="set" data-act="mem"><span>الأعضاء</span><span>👥</span></button>':''}${grp?'<button class="set" id="lvg" style="color:#ff6b86"><span>مغادرة</span><span>↩</span></button>':''}${own?'<button class="set" data-act="del" style="color:#ff6b86"><span>حذف نهائياً</span><span>🗑️</span></button>':''}`)}
+function editSheet(){sheet(`<b>تعديل المعلومات</b><input id="en2" maxlength="40" value="${esc(cur.name)}"><textarea id="ed2" rows="3" maxlength="255" placeholder="الوصف">${esc(cur.desc)}</textarea><button class="btn" id="edgo">حفظ</button><button class="pill" id="bk">رجوع</button>`)}
+async function membersSheet(){const{data,error}=await sb.rpc('get_members',{cid:cur.id});if(error){toast('تعذر تحميل الأعضاء');return}
+  const me=cur.role,rl={owner:'المالك',admin:'مشرف',member:''};
+  sheet(`<b>الأعضاء (${data.length})</b>`+data.map(m=>{let b='';
+    if(m.user_id!==UID&&m.role!=='owner'){if(me==='owner')b+=`<button class="pill" data-mr="${m.user_id}" data-r="${m.role==='admin'?'member':'admin'}">${m.role==='admin'?'إزالة الإشراف':'جعله مشرفاً'}</button>`;if(me==='owner'||(me==='admin'&&m.role==='member'))b+=`<button class="pill" data-rm="${m.user_id}">طرد</button>`}
+    return `<div class="row" style="cursor:default;flex-wrap:wrap">${avatar({name:m.display_name,img:m.avatar_path?pubUrl(m.avatar_path):''})}<div class="mid"><div class="nm">${esc(m.display_name)}${rl[m.role]?` <span class="mut">(${rl[m.role]})</span>`:''}</div><div class="pv" dir="ltr" style="text-align:right">${m.username?'@'+esc(m.username):''}</div></div>${b}</div>`}).join('')+'<button class="pill" id="bk">رجوع</button>')}
+async function addSheet(){const{data}=await sb.rpc('get_members',{cid:cur.id});const inn=new Set((data||[]).map(m=>m.user_id));const fl=fr.filter(f=>f.status==='accepted').map(oid).filter(i=>!inn.has(i));
+  sheet(`<b>إضافة أعضاء</b>${fl.map(i=>`<label class="row" style="cursor:pointer"><input type="checkbox" class="am" value="${i}" style="width:auto"><div class="mid"><div class="nm">${esc(dn(i))}</div></div></label>`).join('')||'<div class="mut">لا يوجد أصدقاء لإضافتهم</div>'}<button class="btn" id="amgo">إضافة</button><button class="pill" id="bk">رجوع</button>`)}
+function chSheet(){sheet(`<b>قناة جديدة</b><input id="cn" maxlength="40" placeholder="اسم القناة"><textarea id="cd" rows="2" maxlength="255" placeholder="وصف (اختياري)"></textarea><input id="chh" dir="ltr" maxlength="24" autocapitalize="none" placeholder="رابط عام اختياري مثل my_channel"><p class="mut">القناة العامة (لها رابط) يمكن لأي شخص البحث عنها والاشتراك. بدون رابط تكون خاصة ويضيف المشرفون الأعضاء من أصدقائهم.</p><div class="err" id="cherr" role="alert"></div><button class="btn" id="chgo">إنشاء</button>`);$('#chh').oninput=e=>{e.target.value=e.target.value.toLowerCase().replace(/[^a-z0-9_]/g,'')}}
+function findSheet(){sheet('<b>قنوات عامة</b><input id="chq" dir="ltr" placeholder="ابحث باسم القناة أو رابطها…" maxlength="24"><div id="chres"></div>')}
+let cqT;document.addEventListener('input',e=>{if(e.target.id!=='chq')return;clearTimeout(cqT);const q=e.target.value.trim().replace(/[%\\]/g,'');if(q.length<2){$('#chres').innerHTML='';return}
+  cqT=setTimeout(async()=>{const{data,error}=await sb.rpc('find_channels',{q});if(error){$('#chres').innerHTML='<div class="err">تعذر البحث</div>';return}
+    $('#chres').innerHTML=(data||[]).map(c=>`<div class="row" style="cursor:default">${avatar({name:c.name,img:c.avatar_path?pubUrl(c.avatar_path):''})}<div class="mid"><div class="nm">📢 ${esc(c.name)}</div><div class="pv">${esc(c.description||'')} · ${c.members} مشترك</div></div>${S.chats.some(x=>x.id===c.id)?'<span class="mut">مشترك</span>':`<button class="pill on" data-join="${c.id}">اشتراك</button>`}</div>`).join('')||'<div class="mut">لا نتائج</div>'},350)});
+{const _fo=$('#file').onchange;$('#file').onchange=async function(e){if(fileMode!=='group')return _fo.call(this,e);
+  const f=e.target.files[0];e.target.value='';if(!f||!cur)return;
+  try{const b=await shrink(f,512),p=UID+'/g-'+cur.id+'.jpg';const{error}=await sb.storage.from('avatars').upload(p,b,{upsert:true,contentType:'image/jpeg'});if(error)throw error;
+    const r=await sb.from('conversations').update({avatar_path:p}).eq('id',cur.id);if(r.error)throw r.error;cur.img=pubUrl(p)+'?v='+Date.now();renderList();infoSheet()}catch(x){toast('تعذر رفع الصورة')}}}
+$('#sheet').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.join){const{error}=await sb.rpc('join_channel',{cid:d.join});if(error){toast('تعذر الاشتراك');return}closeSheet();await loadChats();openChat(d.join);return}
+  if(b.id==='newch'){chSheet();return}if(b.id==='fndch'){findSheet();return}
+  if(b.id==='chgo'){const n=$('#cn').value.trim();if(!n){$('#cherr').textContent='اكتب اسم القناة';return}
+    const{data,error}=await sb.rpc('create_channel',{p_name:n,p_desc:$('#cd').value.trim(),p_handle:$('#chh').value});
+    if(error){$('#cherr').textContent=error.code==='23505'?'هذا الرابط مستخدم، اختر غيره':String(error.message).includes('handle')?'الرابط: 4 إلى 24 حرفاً (a-z و 0-9 و _)':'تعذر إنشاء القناة';return}
+    closeSheet();await loadChats();openChat(data);return}
+  if(!cur)return;
+  if(d.tg){const k=d.tg,col={pin:'pinned',muted:'muted',arch:'archived'}[k],v=!cur[k];
+    const{error}=await sb.from('conversation_members').update({[col]:v}).eq('conversation_id',cur.id).eq('user_id',UID);if(error){toast('تعذر الحفظ');return}cur[k]=v;renderList();infoSheet()}
+  else if(d.act==='edit')editSheet();else if(d.act==='mem')membersSheet();else if(d.act==='add')addSheet();
+  else if(d.act==='img'){fileMode='group';$('#file').click()}
+  else if(d.act==='del'){if(!confirm('حذف نهائياً لكل الأعضاء؟'))return;const{error}=await sb.rpc('delete_chat',{cid:cur.id});if(error){toast('تعذر الحذف');return}closeSheet();cur=null;show('app');await loadChats()}
+  else if(b.id==='bk')infoSheet();
+  else if(b.id==='edgo'){const n=$('#en2').value.trim();if(!n)return toast('الاسم مطلوب');const ds=$('#ed2').value.trim();
+    const{error}=await sb.from('conversations').update({name:n,description:ds||null}).eq('id',cur.id);if(error){toast('تعذر الحفظ');return}cur.name=n;cur.desc=ds;$('#cnm').textContent=n;renderList();infoSheet()}
+  else if(d.mr){const{error}=await sb.rpc('set_member_role',{cid:cur.id,u:d.mr,r:d.r});if(error)toast('تعذر التنفيذ');membersSheet()}
+  else if(d.rm){if(!confirm('طرد هذا العضو؟'))return;const{error}=await sb.rpc('remove_member',{cid:cur.id,u:d.rm});if(error)toast('تعذر التنفيذ');else cur.count=Math.max(0,cur.count-1);membersSheet()}
+  else if(b.id==='amgo'){const ids=$$('.am:checked').map(x=>x.value);if(!ids.length)return toast('اختر أصدقاء أولاً');
+    const{error}=await sb.rpc('add_members',{cid:cur.id,uids:ids});if(error){toast('تعذرت الإضافة');return}cur.count+=ids.length;toast('تمت الإضافة',2000);membersSheet()}});
 </script>
 </body>
 </html>
