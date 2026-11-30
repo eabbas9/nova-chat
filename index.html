@@ -75,6 +75,17 @@ h1{font-size:26px}.mut{color:var(--mut);font-size:14px}
 .empty{text-align:center;color:var(--mut);padding:40px 20px}
 .hid{display:none!important}
 .m img{max-width:100%;border-radius:12px;display:block;margin-bottom:4px;min-height:60px;background:var(--card2)}.av.pic{background-size:cover;background-position:center;color:transparent}
+
+/* Floating Glass tab bar */
+.tabs{position:fixed;z-index:8;left:12px;right:12px;bottom:calc(12px + var(--safe-b));height:70px;padding:0 10px;display:flex;justify-content:space-between;align-items:center;border-radius:35px;background:rgba(255,255,255,.16);-webkit-backdrop-filter:blur(26px) saturate(170%);backdrop-filter:blur(26px) saturate(170%);border:1px solid rgba(255,255,255,.3);box-shadow:0 14px 40px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.4)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.tabs{background:rgba(48,30,86,.94)}}
+.tab{position:relative;width:58px;height:58px;padding:0;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;font-weight:600;color:rgba(255,255,255,.82);transition:background .2s,color .2s}
+.tab svg{width:22px;height:22px}
+.tab.on{background:rgba(128,128,136,.55);color:#fff}
+.tab .bdg{position:absolute;top:0;right:2px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#22c55e;color:#fff;font-size:11px;font-weight:800;line-height:19px;text-align:center;box-shadow:0 0 0 2px rgba(20,12,40,.55)}
+.mid-b{width:54px;height:54px;margin:0;border:0;font-size:26px;box-shadow:0 0 22px rgba(139,61,255,.65)}
+.list{padding-bottom:116px}
+.fab{bottom:calc(96px + var(--safe-b))}
 </style>
 </head>
 <body>
@@ -132,12 +143,12 @@ h1{font-size:26px}.mut{color:var(--mut);font-size:14px}
   <div class="pane" id="p-calls"><div class="sec">المكالمات</div><div class="list" id="calls"></div></div>
   <div class="pane" id="p-set"><div class="sec">الإعدادات</div><div class="list" id="set"></div></div>
 
-  <nav class="tabs">
-    <button class="tab on" data-p="chats"><i>💬</i>الدردشات</button>
-    <button class="tab" data-p="comm"><i>👥</i>المجتمعات</button>
+  <nav class="tabs" aria-label="التنقل الرئيسي">
+    <button class="tab on" data-p="chats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/></svg><span>الدردشات</span><b class="bdg hid" id="bdgChats"></b></button>
+    <button class="tab" data-p="comm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6M18 14.8c1.8.7 3 2.4 3 5.2"/></svg><span>المجتمعات</span></button>
     <button class="mid-b" id="addStory" aria-label="إضافة قصة">N</button>
-    <button class="tab" data-p="calls"><i>📞</i>المكالمات</button>
-    <button class="tab" data-p="set"><i>⚙️</i>الإعدادات</button>
+    <button class="tab" data-p="calls"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg><span>المكالمات</span></button>
+    <button class="tab" data-p="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg><span>الإعدادات</span></button>
   </nav>
 </section>
 
@@ -447,6 +458,10 @@ function askUsername(){sheet(`<b>اختر اسم مستخدم</b><p class="mut">
     const{error}=await sb.from('profiles').update({username:u}).eq('id',UID);
     if(error){$('#unerr').textContent=error.code==='23505'?'هذا الاسم مستخدم، اختر غيره':error.code==='23514'?'هذا الاسم غير مسموح':'تعذر الحفظ، حاول مجدداً';return}
     UNAME=u;S.username=u;closeSheet();renderSet();toast('تم حفظ اسم المستخدم',2500)}}
+
+/* ---------- tab bar badges ---------- */
+function updBadges(){const n=((S&&S.chats)||[]).reduce((a,c)=>a+(c.unread||0),0),b=$('#bdgChats');if(!b)return;b.textContent=n>99?'99+':n;b.classList.toggle('hid',!n);b.setAttribute('aria-label',n+' رسائل غير مقروءة')}
+{const _r=renderList;renderList=function(){_r.apply(this,arguments);updBadges()}}
 </script>
 </body>
 </html>
