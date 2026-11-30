@@ -155,7 +155,7 @@ h1{font-size:26px}.mut{color:var(--mut);font-size:14px}
 <!-- CHAT -->
 <section class="scr" id="chat" style="z-index:20;background:var(--bg)">
   <div class="chead"><button id="cback" class="ib" aria-label="رجوع">→</button><div class="av" id="cav"></div><div class="t"><b id="cnm"></b><small id="cst"></small></div>
-    <button class="ib" id="cvoice" aria-label="اتصال صوتي">📞</button><button class="ib" id="cvideo" aria-label="اتصال فيديو">🎥</button></div>
+    <button class="ib" id="cvoice" aria-label="اتصال صوتي">📞</button><button class="ib" id="cvideo" aria-label="اتصال فيديو">🎥</button><button class="ib" id="cmore" aria-label="المزيد" style="display:none">⋮</button></div>
   <div class="msgs" id="msgs"></div>
   <div class="cin" id="cin"><button class="send" id="matt" type="button" aria-label="إرفاق صورة" style="background:var(--card2)">📷</button><input id="mi" placeholder="اكتب رسالة…" autocomplete="off"><button class="send" id="msend" aria-label="إرسال">➤</button></div>
 </section>
@@ -236,7 +236,7 @@ $('#verify').onclick=async()=>{const e=$('#oerr');e.textContent='';const code=$$
 async function boot(){const{data}=await sb.auth.getSession();const ses=data&&data.session;if(!ses){show('login');return}
   UID=ses.user.id;K='nova_v2_'+UID;try{S=JSON.parse(localStorage.getItem(K))}catch(e){S=null}
   let name='مستخدم',bio='',phone='';
-  try{const[p,a]=await Promise.all([sb.from('profiles').select('display_name,bio,avatar_path,username').eq('id',UID).single(),sb.from('account_private').select('phone').eq('id',UID).single()]);if(p.data){name=p.data.display_name;bio=p.data.bio;AVP[UID]=p.data.avatar_path||'';UNAME=p.data.username||''}if(a.data)phone=a.data.phone}catch(e){toast('تعذر تحميل الملف الشخصي')}
+  try{const[p,a]=await Promise.all([sb.from('profiles').select('display_name,bio,avatar_path,username,show_last_seen').eq('id',UID).single(),sb.from('account_private').select('phone').eq('id',UID).single()]);if(p.data){name=p.data.display_name;bio=p.data.bio;AVP[UID]=p.data.avatar_path||'';UNAME=p.data.username||'';SLS=p.data.show_last_seen!==false}if(a.data)phone=a.data.phone}catch(e){toast('تعذر تحميل الملف الشخصي')}
   if(!S){S={chats:[],calls:[],stories:[],joined:{},notif:true};seed()}
   S.chats=[];S.stories=[];S.name=name;S.bio=bio;S.phone=phone;S.username=UNAME;save();enter();loadAll();if(!UNAME)askUsername()}
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'){S=null;UID=null;show('login')}});
@@ -335,6 +335,8 @@ function renderComm(){$('#comm').innerHTML=COMMS.map(c=>`<div class="row">${avat
 /* settings */
 function renderSet(){$('#set').innerHTML=`<div class="row">${avatar({name:S.name,img:avUrl(UID)})}<div class="mid"><div class="nm">${esc(S.name)}</div><div class="pv" dir="ltr" style="text-align:right">${esc(S.phone)}</div><div class="pv" dir="ltr" style="text-align:right">@${esc(S.username||"")}</div><div class="pv">${esc(S.bio)}</div></div></div>
 <button class="set" id="sav2"><span>تغيير الصورة الشخصية</span><span>📷</span></button>
+<button class="set" id="sbl"><span>المحظورون</span><span>🚫</span></button>
+<button class="set" id="sls"><span>إظهار آخر ظهور</span><span class="sw ${SLS?'on':''}"></span></button>
 <button class="set" id="sn"><span>تعديل الاسم والنبذة</span><span>›</span></button>
 <button class="set" id="sf"><span>الإشعارات</span><span class="sw ${S.notif?'on':''}"></span></button>
 <button class="set" id="sc"><span>مسح كل المحادثات</span><span>🗑️</span></button>
@@ -357,7 +359,7 @@ async function loadFriends(){const{data,error}=await sb.from('friendships').sele
 async function loadNotifs(){const{data}=await sb.from('notifications').select('id,type,data,read_at,created_at').order('created_at',{ascending:false}).limit(30);notifs=data||[];await names(notifs.map(n=>n.data&&n.data.from));bell()}
 function bell(){const n=notifs.filter(x=>!x.read_at).length;$('#bb').textContent=n;$('#bb').style.display=n&&S&&S.notif?'grid':'none'}
 async function loadChats(){const{data,error}=await sb.rpc('get_my_chats');if(error){toast('تعذر تحميل المحادثات');return}
-  await names(data.map(r=>r.other_id));S.chats=data.map(r=>({img:avUrl(r.other_id),id:r.conversation_id,type:r.type==='direct'?'chat':'group',name:r.type==='direct'?(r.other_name||'مستخدم'):(r.name||'مجموعة'),unread:Number(r.unread)||0,count:Number(r.member_count)||0,
+  await names(data.map(r=>r.other_id));S.chats=data.map(r=>({other:r.other_id,img:avUrl(r.other_id),id:r.conversation_id,type:r.type==='direct'?'chat':'group',name:r.type==='direct'?(r.other_name||'مستخدم'):(r.name||'مجموعة'),unread:Number(r.unread)||0,count:Number(r.member_count)||0,
     msgs:r.last_at?[{from:r.last_sender===UID?'me':'o',t:new Date(r.last_at).getTime(),txt:r.last_body||''}]:[]}));renderList()}
 function last(c){const m=c.msgs[c.msgs.length-1];return m?(m.from==='me'?'أنت: ':'')+(m.txt||'📷 صورة'):'ابدأ المحادثة'}
 async function openChat(id){cur=S.chats.find(c=>c.id===id);if(!cur)return;show('chat');$('#cnm').textContent=cur.name;$('#cav').outerHTML=avatar(cur).replace('<div class="av','<div id="cav" class="av');
@@ -365,12 +367,12 @@ async function openChat(id){cur=S.chats.find(c=>c.id===id);if(!cur)return;show('
   await loadMsgs(cur);markRead(cur)}
 async function loadMsgs(c){const{data,error}=await sb.from('messages').select('id,sender_id,body,created_at,kind,attachment_path').eq('conversation_id',c.id).order('created_at',{ascending:false}).limit(100);if(error){toast('تعذر تحميل الرسائل');return}
   const m=data.reverse();await names(m.map(x=>x.sender_id));c.msgs=m.map(x=>({id:x.id,from:x.sender_id===UID?'me':dn(x.sender_id),t:new Date(x.created_at).getTime(),txt:x.body||'',kind:x.kind,path:x.attachment_path}));drawMsgs()}
-function drawMsgs(){$('#msgs').innerHTML=cur.msgs.map(m=>{const me=m.from==='me';return `<div class="m ${me?'me':'th'}">${cur.type==='group'&&!me?`<div class="who">${esc(m.from)}</div>`:''}${m.kind==='image'?`<img data-p="${esc(m.path)}" alt="صورة">`:esc(m.txt)}<small>${tm(m.t)}</small></div>`}).join('');signImgs();const e=$('#msgs');e.scrollTop=e.scrollHeight}
+function drawMsgs(){$('#msgs').innerHTML=cur.msgs.map(m=>{const me=m.from==='me';return `<div class="m ${me?'me':'th'}"${m.id?` data-id="${m.id}"`:''}>${cur.type==='group'&&!me?`<div class="who">${esc(m.from)}</div>`:''}${m.kind==='image'?`<img data-p="${esc(m.path)}" alt="صورة">`:esc(m.txt)}<small>${tm(m.t)}</small></div>`}).join('');signImgs();const e=$('#msgs');e.scrollTop=e.scrollHeight}
 function markRead(c){c.unread=0;sb.from('conversation_members').update({last_read_at:new Date().toISOString()}).eq('conversation_id',c.id).eq('user_id',UID).then(()=>{});renderList()}
 async function send(){const v=$('#mi').value.trim();if(!v||!cur)return;if(!navigator.onLine){toast('لا يوجد اتصال بالإنترنت');return}
   const c=cur;$('#mi').value='';const t={from:'me',t:Date.now(),txt:v};c.msgs.push(t);drawMsgs();
-  const{error}=await sb.from('messages').insert({conversation_id:c.id,sender_id:UID,body:v});
-  if(error){c.msgs.pop();if(cur===c)drawMsgs();$('#mi').value=v;toast('فشل الإرسال، حاول مجدداً');return}renderList()}
+  const{data:ins,error}=await sb.from('messages').insert({conversation_id:c.id,sender_id:UID,body:v}).select('id').single();
+  if(error){c.msgs.pop();if(cur===c)drawMsgs();$('#mi').value=v;toast('فشل الإرسال، حاول مجدداً');return}t.id=ins&&ins.id;if(cur===c)drawMsgs();renderList()}
 function subscribe(){sb.channel('nova-'+UID)
   .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},async p=>{const m=p.new;if(m.sender_id===UID)return;await names([m.sender_id]);
     let c=S.chats.find(x=>x.id===m.conversation_id);if(!c){await loadChats();c=S.chats.find(x=>x.id===m.conversation_id);if(!c)return}
@@ -446,8 +448,8 @@ $('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
     if(av){const p=UID+'/avatar.jpg';const{error}=await sb.storage.from('avatars').upload(p,b,{upsert:true,contentType:'image/jpeg'});if(error)throw error;
       const r=await sb.from('profiles').update({avatar_path:p}).eq('id',UID);if(r.error)throw r.error;AVP[UID]=p;AVV[UID]=Date.now();renderSet();toast('تم تحديث الصورة',2500)}
     else if(cur){const c=cur,p=c.id+'/'+crypto.randomUUID()+'.jpg';const{error}=await sb.storage.from('chat-media').upload(p,b,{contentType:'image/jpeg'});if(error)throw error;
-      const r=await sb.from('messages').insert({conversation_id:c.id,sender_id:UID,kind:'image',attachment_path:p});if(r.error)throw r.error;
-      c.msgs.push({from:'me',t:Date.now(),txt:'',kind:'image',path:p});if(cur===c)drawMsgs();renderList()}
+      const r=await sb.from('messages').insert({conversation_id:c.id,sender_id:UID,kind:'image',attachment_path:p}).select('id').single();if(r.error)throw r.error;
+      c.msgs.push({id:r.data&&r.data.id,from:'me',t:Date.now(),txt:'',kind:'image',path:p});if(cur===c)drawMsgs();renderList()}
   }catch(err){toast('تعذر رفع الصورة')}};
 
 /* ---------- USERNAME (unique, permanent) ---------- */
@@ -462,6 +464,33 @@ function askUsername(){sheet(`<b>اختر اسم مستخدم</b><p class="mut">
 /* ---------- tab bar badges ---------- */
 function updBadges(){const n=((S&&S.chats)||[]).reduce((a,c)=>a+(c.unread||0),0),b=$('#bdgChats');if(!b)return;b.textContent=n>99?'99+':n;b.classList.toggle('hid',!n);b.setAttribute('aria-label',n+' رسائل غير مقروءة')}
 {const _r=renderList;renderList=function(){_r.apply(this,arguments);updBadges()}}
+
+/* ---------- delete / block / leave / last seen ---------- */
+let BL=new Set(),SLS=true;
+async function loadBlocks(){const{data}=await sb.from('blocks').select('blocked_id');BL=new Set((data||[]).map(x=>x.blocked_id));await names([...BL])}
+function beat(){if(UID&&document.visibilityState==='visible')sb.from('profiles').update({last_seen_at:new Date().toISOString()}).eq('id',UID).then(()=>{})}
+setInterval(beat,60000);document.addEventListener('visibilitychange',beat);
+{const _la=loadAll;loadAll=async function(){await _la();await loadBlocks();beat()}}
+{const _sub=subscribe;subscribe=function(){_sub();sb.channel('del-'+UID).on('postgres_changes',{event:'DELETE',schema:'public',table:'messages'},p=>{const id=p.old&&p.old.id;if(id)dropMsg(id)}).subscribe()}}
+function dropMsg(id){S.chats.forEach(c=>{const k=c.msgs.findIndex(x=>x.id===id);if(k>=0)c.msgs.splice(k,1)});if(cur)drawMsgs();renderList()}
+{const _oc=openChat;openChat=async function(id){await _oc(id);if(!cur)return;
+  $('#cmore').style.display=(cur.type==='chat'&&cur.other)||cur.type==='group'?'grid':'none';
+  if(cur.other&&BL.has(cur.other)){$('#cin').style.display='none';$('#cst').textContent='محظور';return}
+  if(cur.type==='chat'&&cur.other){const c=cur;const{data}=await sb.rpc('last_seen_of',{u:c.other});
+    if(cur===c)$('#cst').textContent=data?(Date.now()-new Date(data)<12e4?'متصل الآن':'آخر ظهور '+new Date(data).toLocaleString('ar-IQ',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})):''}}}
+$('#msgs').addEventListener('click',e=>{const m=e.target.closest('.m.me[data-id]');if(!m)return;sheet(`<b>الرسالة</b><button class="btn" id="mdel" data-id="${m.dataset.id}" style="background:#c93a52">🗑️ حذف الرسالة للجميع</button><button class="pill" id="mno">إلغاء</button>`)});
+$('#cmore').onclick=()=>{if(!cur)return;
+  if(cur.type==='chat'&&cur.other){const b=BL.has(cur.other);sheet(`<b>${esc(cur.name)}</b><button class="btn" id="${b?'unblk':'blk'}">${b?'إلغاء الحظر':'🚫 حظر المستخدم'}</button><button class="pill" id="mno">إغلاق</button>`)}
+  else if(cur.type==='group')sheet(`<b>${esc(cur.name)}</b><button class="btn" id="lvg" style="background:#c93a52">مغادرة المجموعة</button><button class="pill" id="mno">إغلاق</button>`)};
+function blSheet(){sheet('<b>المحظورون</b>'+([...BL].map(i=>`<div class="row" style="cursor:default">${avatar({name:dn(i),img:avUrl(i)})}<div class="mid"><div class="nm">${esc(dn(i))}</div></div><button class="pill on" data-ub="${i}">إلغاء الحظر</button></div>`).join('')||'<div class="mut">لا يوجد مستخدمون محظورون</div>'))}
+$('#sheet').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.id==='mno')closeSheet();
+  else if(b.id==='mdel'){const id=b.dataset.id;const{error}=await sb.from('messages').delete().eq('id',id);if(error){toast('تعذر الحذف');return}dropMsg(id);closeSheet();toast('تم حذف الرسالة',2000)}
+  else if(b.id==='blk'){const{error}=await sb.from('blocks').insert({blocker_id:UID,blocked_id:cur.other});if(error){toast('تعذر الحظر');return}BL.add(cur.other);closeSheet();toast('تم حظر المستخدم',2500);openChat(cur.id)}
+  else if(b.id==='unblk'){const{error}=await sb.from('blocks').delete().eq('blocker_id',UID).eq('blocked_id',cur.other);if(error){toast('تعذر إلغاء الحظر');return}BL.delete(cur.other);closeSheet();openChat(cur.id)}
+  else if(b.dataset.ub){const{error}=await sb.from('blocks').delete().eq('blocker_id',UID).eq('blocked_id',b.dataset.ub);if(error){toast('تعذر إلغاء الحظر');return}BL.delete(b.dataset.ub);blSheet()}
+  else if(b.id==='lvg'){const{error}=await sb.from('conversation_members').delete().eq('conversation_id',cur.id).eq('user_id',UID);if(error){toast('تعذر المغادرة');return}closeSheet();cur=null;show('app');await loadChats()}});
+document.addEventListener('click',e=>{if(e.target.closest('#sbl'))blSheet();else if(e.target.closest('#sls')){SLS=!SLS;renderSet();sb.from('profiles').update({show_last_seen:SLS}).eq('id',UID).then(r=>{if(r.error){SLS=!SLS;renderSet();toast('تعذر الحفظ')}})}});
 </script>
 </body>
 </html>
