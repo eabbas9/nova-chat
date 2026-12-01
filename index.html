@@ -376,16 +376,16 @@ function last(c){const m=c.msgs[c.msgs.length-1];return m?(m.from==='me'?'أنت
 async function openChat(id){cur=S.chats.find(c=>c.id===id);if(!cur)return;show('chat');$('#cnm').textContent=cur.name;$('#cav').outerHTML=avatar(cur).replace('<div class="av','<div id="cav" class="av');
   $('#cst').textContent=cur.type==='group'?cur.count+' أعضاء':'';$('#cin').style.display='flex';$('#cvoice').style.display=$('#cvideo').style.display='none';
   await loadMsgs(cur);markRead(cur)}
-async function loadMsgs(c){const{data,error}=await sb.from('messages').select('id,sender_id,body,created_at,kind,attachment_path').eq('conversation_id',c.id).order('created_at',{ascending:false}).limit(100);if(error){toast('تعذر تحميل الرسائل');return}
+async function loadMsgs(c){const{data,error}=await sb.from('messages').select('id,sender_id,body,created_at,kind,attachment_path').eq('conversation_id',c.id).is('post_id',null).order('created_at',{ascending:false}).limit(100);if(error){toast('تعذر تحميل الرسائل');return}
   const m=data.reverse();await names(m.map(x=>x.sender_id));c.msgs=m.map(x=>({id:x.id,uid:x.sender_id,from:x.sender_id===UID?'me':dn(x.sender_id),t:new Date(x.created_at).getTime(),txt:x.body||'',kind:x.kind,path:x.attachment_path}));drawMsgs()}
 function drawMsgs(){$('#msgs').innerHTML=cur.msgs.map(m=>{const me=m.from==='me';return `<div class="m ${me?'me':'th'}"${m.id?` data-id="${m.id}"`:''}>${cur.type==='group'&&!me?`<div class="who">${esc(m.from)}</div>`:''}${m.kind==='image'?`<img data-p="${esc(m.path)}" alt="صورة">`:esc(m.txt)}<small>${tm(m.t)}</small></div>`}).join('');signImgs();const e=$('#msgs');e.scrollTop=e.scrollHeight}
 function markRead(c){c.unread=0;sb.from('conversation_members').update({last_read_at:new Date().toISOString()}).eq('conversation_id',c.id).eq('user_id',UID).then(()=>{});renderList()}
 async function send(){const v=$('#mi').value.trim();if(!v||!cur)return;if(!navigator.onLine){toast('لا يوجد اتصال بالإنترنت');return}
   const c=cur;$('#mi').value='';const t={from:'me',t:Date.now(),txt:v};c.msgs.push(t);drawMsgs();
   const{data:ins,error}=await sb.from('messages').insert({conversation_id:c.id,sender_id:UID,body:v}).select('id').single();
-  if(error){c.msgs.pop();if(cur===c)drawMsgs();$('#mi').value=v;toast('فشل الإرسال، حاول مجدداً');return}t.id=ins&&ins.id;if(cur===c)drawMsgs();renderList()}
+  if(error){c.msgs.pop();if(cur===c)drawMsgs();$('#mi').value=v;toast(String(error.message).includes('slow')?'الوضع البطيء مفعّل، انتظر قليلاً':'فشل الإرسال، حاول مجدداً');return}t.id=ins&&ins.id;if(cur===c)drawMsgs();renderList()}
 function subscribe(){sb.channel('nova-'+UID)
-  .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},async p=>{const m=p.new;if(m.sender_id===UID)return;await names([m.sender_id]);
+  .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},async p=>{const m=p.new;if(m.sender_id===UID||m.post_id)return;await names([m.sender_id]);
     let c=S.chats.find(x=>x.id===m.conversation_id);if(!c){await loadChats();c=S.chats.find(x=>x.id===m.conversation_id);if(!c)return}
     c.msgs.push({id:m.id,uid:m.sender_id,from:dn(m.sender_id),t:new Date(m.created_at).getTime(),txt:m.body||'',kind:m.kind,path:m.attachment_path,reply:replyOf(m.reply_to,c),fname:m.file_name,fsize:m.file_size,dur:m.duration,fwd:m.forwarded_from});
     if(cur&&cur.id===c.id){drawMsgs();markRead(c)}else{c.unread=(c.unread||0)+1;renderList();notifyNew(c)}})
@@ -512,7 +512,7 @@ async function loadChats(){const{data,error}=await sb.rpc('get_my_chats');if(err
     img:r.type==='direct'?avUrl(r.other_id):(r.avatar_path?pubUrl(r.avatar_path):''),
     msgs:r.last_at?[{from:r.last_sender===UID?'me':'o',t:new Date(r.last_at).getTime(),txt:r.last_body||''}]:[]}));renderList()}
 function renderList(){const q=($('#q').value||'').trim().toLowerCase();
-  const a=S.chats.filter(c=>(flt==='arch'?c.arch:(!c.arch&&(flt==='all'||c.type===flt)))&&c.name.toLowerCase().includes(q)).sort((x,y)=>(y.pin?1:0)-(x.pin?1:0)||lt(y)-lt(x));
+  const a=S.chats.filter(c=>(flt==='arch'?c.arch:(!c.arch&&(flt==='all'||c.type===flt||(flt.startsWith('fold:')&&inFolder(flt.slice(5),c.id)))))&&c.name.toLowerCase().includes(q)).sort((x,y)=>(y.pin?1:0)-(x.pin?1:0)||lt(y)-lt(x));
   $('#clist').innerHTML=a.length?a.map(c=>{const m=c.msgs[c.msgs.length-1];return `<button class="row" data-id="${c.id}">${avatar(c)}<div class="mid"><div class="nm">${c.type==='channel'?'📢 ':''}${esc(c.name)}${c.pin?' 📌':''}${c.muted?' 🔕':''}</div><div class="pv">${esc(last(c))}</div></div><div class="meta"><span>${m?tm(m.t):''}</span>${c.unread?`<span class="un" style="${c.muted?'background:#6b5c8f':''}">${c.unread}</span>`:''}</div></button>`}).join(''):'<div class="empty">لا توجد محادثات هنا</div>';
   $$('#clist .row').forEach(r=>r.onclick=()=>openChat(r.dataset.id))}
 {const _o=openChat;openChat=async function(id){await _o(id);if(!cur)return;
@@ -522,7 +522,7 @@ function renderList(){const q=($('#q').value||'').trim().toLowerCase();
  const _cm=$('#cmore').onclick;$('#cmore').onclick=()=>{if(cur&&cur.type!=='chat')infoSheet();else if(_cm)_cm()}}
 function infoSheet(){const c=cur;if(!c)return;const adm=c.role==='owner'||c.role==='admin',own=c.role==='owner',grp=c.type!=='chat';
   const tg=(k,l)=>`<button class="set" data-tg="${k}"><span>${l}</span><span class="sw ${c[k]?'on':''}"></span></button>`;
-  sheet(`<div style="display:flex;justify-content:center;transform:scale(1.4);margin:14px 0 8px">${avatar(c)}</div><div style="text-align:center"><b style="font-size:18px">${esc(c.name)}</b>${c.handle?`<div class="mut" dir="ltr">@${esc(c.handle)}</div>`:''}${c.desc?`<p class="mut">${esc(c.desc)}</p>`:''}${grp?`<div class="mut">${c.count} ${c.type==='channel'?'مشترك':'عضو'}</div>`:''}</div>${tg('pin','تثبيت المحادثة')}${tg('muted','كتم الإشعارات')}${tg('arch','أرشفة')}${c.type==='chat'&&c.other?`<button class="set" data-pf="${c.other}"><span>الملف الشخصي</span><span>👤</span></button>`:''}${canPost(c)?'<button class="set" data-act="poll"><span>إنشاء استطلاع</span><span>📊</span></button>':''}${(c.type==='chat'||adm)?`<button class="set" data-act="ttl"><span>الرسائل المؤقتة</span><span class="mut">${ttlName(c.ttl)}</span></button>`:''}${c.type==='group'&&adm?`<button class="set" data-act="oa"><span>المشرفون فقط يرسلون</span><span class="sw ${c.onlyAdm?'on':''}"></span></button>`:''}${grp&&adm?'<button class="set" data-act="edit"><span>تعديل الاسم والوصف</span><span>✏️</span></button><button class="set" data-act="img"><span>تغيير الصورة</span><span>🖼️</span></button><button class="set" data-act="add"><span>إضافة أعضاء</span><span>➕</span></button><button class="set" data-act="inv"><span>رابط الدعوة</span><span>🔗</span></button>':''}${grp&&(adm||c.type==='group')?'<button class="set" data-act="mem"><span>الأعضاء</span><span>👥</span></button>':''}${grp?'<button class="set" id="lvg" style="color:#ff6b86"><span>مغادرة</span><span>↩</span></button>':''}${own?'<button class="set" data-act="del" style="color:#ff6b86"><span>حذف نهائياً</span><span>🗑️</span></button>':''}`)}
+  sheet(`<div style="display:flex;justify-content:center;transform:scale(1.4);margin:14px 0 8px">${avatar(c)}</div><div style="text-align:center"><b style="font-size:18px">${esc(c.name)}</b>${c.handle?`<div class="mut" dir="ltr">@${esc(c.handle)}</div>`:''}${c.desc?`<p class="mut">${esc(c.desc)}</p>`:''}${grp?`<div class="mut">${c.count} ${c.type==='channel'?'مشترك':'عضو'}</div>`:''}</div>${tg('pin','تثبيت المحادثة')}${tg('muted','كتم الإشعارات')}${tg('arch','أرشفة')}<button class="set" data-act="fol"><span>إضافة إلى مجلد</span><span>📁</span></button>${c.type==='chat'&&c.other?`<button class="set" data-pf="${c.other}"><span>الملف الشخصي</span><span>👤</span></button>`:''}${canPost(c)?'<button class="set" data-act="poll"><span>إنشاء استطلاع</span><span>📊</span></button>':''}${(c.type==='chat'||adm)?`<button class="set" data-act="ttl"><span>الرسائل المؤقتة</span><span class="mut">${ttlName(c.ttl)}</span></button>`:''}${c.type==='group'&&adm?`<button class="set" data-act="pa"><span>الأعضاء يستطيعون الإضافة</span><span class="sw ${c.pAdd?'on':''}"></span></button><button class="set" data-act="pe"><span>الأعضاء يعدّلون المعلومات</span><span class="sw ${c.pEdit?'on':''}"></span></button><button class="set" data-act="slow"><span>الوضع البطيء</span><span class="mut">${slowName(c.slow)}</span></button>`:''}${c.type==='channel'&&adm?`<button class="set" data-act="cm"><span>السماح بالتعليقات</span><span class="sw ${c.cmOn?'on':''}"></span></button>`:''}${c.type==='group'&&adm?`<button class="set" data-act="oa"><span>المشرفون فقط يرسلون</span><span class="sw ${c.onlyAdm?'on':''}"></span></button>`:''}${grp&&(adm||(c.type==='group'&&c.pEdit))?'<button class="set" data-act="edit"><span>تعديل الاسم والوصف</span><span>✏️</span></button><button class="set" data-act="img"><span>تغيير الصورة</span><span>🖼️</span></button>':''}${grp&&(adm||(c.type==='group'&&c.pAdd))?'<button class="set" data-act="add"><span>إضافة أعضاء</span><span>➕</span></button>':''}${grp&&adm?'<button class="set" data-act="inv"><span>رابط الدعوة</span><span>🔗</span></button>':''}${grp&&(adm||c.type==='group')?'<button class="set" data-act="mem"><span>الأعضاء</span><span>👥</span></button>':''}${grp?'<button class="set" id="lvg" style="color:#ff6b86"><span>مغادرة</span><span>↩</span></button>':''}${own?'<button class="set" data-act="del" style="color:#ff6b86"><span>حذف نهائياً</span><span>🗑️</span></button>':''}`)}
 function editSheet(){sheet(`<b>تعديل المعلومات</b><input id="en2" maxlength="40" value="${esc(cur.name)}"><textarea id="ed2" rows="3" maxlength="255" placeholder="الوصف">${esc(cur.desc)}</textarea><button class="btn" id="edgo">حفظ</button><button class="pill" id="bk">رجوع</button>`)}
 async function membersSheet(){const{data,error}=await sb.rpc('get_members',{cid:cur.id});if(error){toast('تعذر تحميل الأعضاء');return}
   const me=cur.role,rl={owner:'المالك',admin:'مشرف',member:''};
@@ -573,7 +573,7 @@ async function toggleRx(mid,emo){const a=RX[mid]||[],mine=a.find(r=>r.user_id===
   if(mine&&mine.emoji===emo){RX[mid]=a.filter(r=>r!==mine);drawMsgs();await sb.from('message_reactions').delete().eq('message_id',mid).eq('user_id',UID)}
   else if(mine){mine.emoji=emo;drawMsgs();await sb.from('message_reactions').update({emoji:emo}).eq('message_id',mid).eq('user_id',UID)}
   else{(RX[mid]=a).push({user_id:UID,emoji:emo});drawMsgs();const{error}=await sb.from('message_reactions').insert({message_id:mid,user_id:UID,emoji:emo});if(error){RX[mid]=a.filter(r=>r.user_id!==UID);drawMsgs();toast('تعذر التفاعل')}}}
-async function loadMsgs(c){const{data,error}=await sb.from('messages').select('id,sender_id,body,created_at,kind,attachment_path,edited_at,file_name,file_size,duration,forwarded_from,parent:reply_to(body,kind,sender_id)').eq('conversation_id',c.id).order('created_at',{ascending:false}).limit(100);
+async function loadMsgs(c){const{data,error}=await sb.from('messages').select('id,sender_id,body,created_at,kind,attachment_path,edited_at,file_name,file_size,duration,forwarded_from,parent:reply_to(body,kind,sender_id)').eq('conversation_id',c.id).is('post_id',null).order('created_at',{ascending:false}).limit(100);
   if(error){toast('تعذر تحميل الرسائل');return}const m=data.reverse();
   await names([...m.map(x=>x.sender_id),...m.filter(x=>x.parent).map(x=>x.parent.sender_id)]);
   c.msgs=m.map(x=>({id:x.id,from:x.sender_id===UID?'me':dn(x.sender_id),t:new Date(x.created_at).getTime(),txt:x.body||'',kind:x.kind,path:x.attachment_path,edited:!!x.edited_at,fname:x.file_name,fsize:x.file_size,dur:x.duration,fwd:x.forwarded_from,
@@ -584,7 +584,7 @@ function drawMsgs(){const e=$('#msgs'),near=e.scrollHeight-e.scrollTop-e.clientH
     const q=m.reply?`<div class="qt"><b>${esc(m.reply.who||'')}</b>${esc(m.reply.kind==='image'?'📷 صورة':(m.reply.txt||''))}</div>`:'';
     const body=mediaHtml(m);
     const tick=me&&cur.type==='chat'?(m.t<=rd?' <span style="color:#7fd8ff">✓✓</span>':' ✓'):'';
-    return `<div class="m ${me?'me':'th'}"${m.id?` data-id="${m.id}"`:''}>${cur.type==='group'&&!me?`<div class="who">${esc(m.from)}</div>`:''}${m.fwd?`<div class="fw">↪ محوّلة من ${esc(m.fwd)}</div>`:''}${q}${body}${rxChips(m.id)}<small>${VIEWS[m.id]!=null?'👁 '+VIEWS[m.id]+' · ':''}${STAR.has(m.id)?'⭐ ':''}${m.edited?'معدّلة · ':''}${tm(m.t)}${tick}</small></div>`}).join('');
+    return `<div class="m ${me?'me':'th'}"${m.id?` data-id="${m.id}"`:''}>${cur.type==='group'&&!me?`<div class="who">${esc(m.from)}</div>`:''}${m.fwd?`<div class="fw">↪ محوّلة من ${esc(m.fwd)}</div>`:''}${q}${body}${rxChips(m.id)}${cur.type==='channel'&&cur.cmOn&&m.id?`<button class="pill cmb" data-cm="${m.id}">💬 ${CMC[m.id]||0} تعليق</button>`:''}<small>${VIEWS[m.id]!=null?'👁 '+VIEWS[m.id]+' · ':''}${STAR.has(m.id)?'⭐ ':''}${m.edited?'معدّلة · ':''}${tm(m.t)}${tick}</small></div>`}).join('');
   signImgs();if(near||!e.dataset.init){e.scrollTop=e.scrollHeight;e.dataset.init='1'}}
 async function send(){const v=$('#mi').value.trim();if(!v||!cur)return;if(!navigator.onLine){toast('لا يوجد اتصال بالإنترنت');return}const c=cur;
   if(EDIT){const id=EDIT.id;clrBar();const{error}=await sb.from('messages').update({body:v}).eq('id',id);if(error){toast('تعذر التعديل');return}
@@ -593,7 +593,7 @@ async function send(){const v=$('#mi').value.trim();if(!v||!cur)return;if(!navig
   const t={from:'me',t:Date.now(),txt:v,reply:rp?{txt:rp.txt,who:rp.who,kind:rp.kind}:null};c.msgs.push(t);drawMsgs();
   const row={conversation_id:c.id,sender_id:UID,body:v};if(rp)row.reply_to=rp.id;
   const{data:ins,error}=await sb.from('messages').insert(row).select('id').single();
-  if(error){c.msgs.pop();if(cur===c)drawMsgs();$('#mi').value=v;toast('فشل الإرسال، حاول مجدداً');return}
+  if(error){c.msgs.pop();if(cur===c)drawMsgs();$('#mi').value=v;toast(String(error.message).includes('slow')?'الوضع البطيء مفعّل، انتظر قليلاً':'فشل الإرسال، حاول مجدداً');return}
   t.id=ins&&ins.id;if(cur===c)drawMsgs();renderList()}
 /* pinned message */
 const pinOK=()=>cur&&(cur.type==='chat'||cur.role==='owner'||cur.role==='admin');
@@ -805,6 +805,48 @@ let _ac,nbT;
 function beep(){try{_ac=_ac||new(window.AudioContext||window.webkitAudioContext)();const o=_ac.createOscillator(),g=_ac.createGain();o.connect(g);g.connect(_ac.destination);o.frequency.value=880;g.gain.setValueAtTime(.08,_ac.currentTime);g.gain.exponentialRampToValueAtTime(.0001,_ac.currentTime+.25);o.start();o.stop(_ac.currentTime+.25)}catch(e){}}
 function notifyNew(c){if(c.muted||!S.notif)return;beep();if(navigator.vibrate)navigator.vibrate(60);const b=$('#nbanner');
   b.innerHTML=`<b>${esc(c.name)}</b><span>${esc(last(c))}</span>`;b.classList.add('show');b.onclick=()=>{b.classList.remove('show');openChat(c.id)};clearTimeout(nbT);nbT=setTimeout(()=>b.classList.remove('show'),4500)}
+
+/* ---------- BATCH F: folders, group permissions, channel comments ---------- */
+let FOLD=[];const CMC={};
+const slowName=s=>({10:'10 ثوانٍ',30:'30 ثانية',60:'دقيقة',300:'5 دقائق'}[s]||'إيقاف');
+const inFolder=(fid,cid)=>{const f=FOLD.find(x=>x.id===fid);return !!f&&f.chats.has(cid)};
+async function loadFolders(){const[a,b]=await Promise.all([sb.from('chat_folders').select('id,name').order('created_at'),sb.from('folder_chats').select('folder_id,conversation_id')]);
+  FOLD=(a.data||[]).map(f=>({id:f.id,name:f.name,chats:new Set((b.data||[]).filter(x=>x.folder_id===f.id).map(x=>x.conversation_id))}));renderFolders()}
+function renderFolders(){$('#pills').innerHTML=[['all','الكل'],['chat','المحادثات'],['group','المجموعات'],['channel','القنوات']].map(([k,l])=>`<button class="pill${flt===k?' on':''}" data-f="${k}">${l}</button>`).join('')
+  +FOLD.map(f=>`<button class="pill${flt==='fold:'+f.id?' on':''}" data-f="fold:${f.id}">📁 ${esc(f.name)}</button>`).join('')
+  +`<button class="pill${flt==='arch'?' on':''}" data-f="arch">الأرشيف</button><button class="pill" id="addfold" aria-label="مجلد جديد">＋</button>`}
+$('#pills').addEventListener('click',e=>{const b=e.target.closest('.pill');if(!b)return;if(b.id==='addfold'){foldSheet();return}if(!b.dataset.f)return;flt=b.dataset.f;renderFolders();renderList()});
+{const _la3=loadAll;loadAll=async function(){await _la3();await loadFolders()}}
+function foldSheet(){sheet(`<b>المجلدات</b><input id="fn" maxlength="20" placeholder="اسم مجلد جديد"><div class="err" id="ferr" role="alert"></div><button class="btn" id="fadd">إضافة مجلد</button>${FOLD.map(f=>`<div class="row" style="cursor:default"><div class="mid"><div class="nm">📁 ${esc(f.name)}</div><div class="pv">${f.chats.size} محادثة</div></div><button class="pill" data-fdel="${f.id}">حذف</button></div>`).join('')}<div class="mut">لإضافة محادثة لمجلد: افتحها ← اضغط اسمها بالأعلى ← "إضافة إلى مجلد".</div>`)}
+function chatFoldSheet(){sheet(`<b>إضافة إلى مجلد</b>${FOLD.map(f=>`<button class="set" data-fc="${f.id}"><span>📁 ${esc(f.name)}</span><span>${f.chats.has(cur.id)?'✔':''}</span></button>`).join('')||'<div class="mut">لا توجد مجلدات. أنشئ مجلداً من علامة ＋ بالرئيسية.</div>'}<button class="pill" id="bk">رجوع</button>`)}
+{const _lp2=loadPin;loadPin=async function(c){await _lp2(c);if(cur!==c)return;
+  const{data}=await sb.from('conversations').select('members_can_add,members_can_edit,slow_seconds,comments_enabled').eq('id',c.id).maybeSingle();if(!data||cur!==c)return;
+  c.pAdd=data.members_can_add;c.pEdit=data.members_can_edit;c.slow=data.slow_seconds;c.cmOn=data.comments_enabled;
+  if(c.type==='channel'&&c.cmOn){await loadCm(c);if(cur===c)drawMsgs()}}}
+async function loadCm(c){const ids=c.msgs.map(m=>m.id).filter(Boolean);if(!ids.length)return;const{data}=await sb.rpc('comment_counts',{mids:ids});(data||[]).forEach(r=>CMC[r.post_id]=Number(r.n))}
+async function commentsSheet(pid){const{data,error}=await sb.from('messages').select('id,sender_id,body,created_at').eq('post_id',pid).order('created_at').limit(100);if(error){toast('تعذر تحميل التعليقات');return}
+  await names((data||[]).map(m=>m.sender_id));
+  sheet(`<b>التعليقات</b>${(data||[]).map(m=>`<div class="row" style="cursor:default"><div class="mid"><div class="nm">${esc(m.sender_id===UID?'أنت':dn(m.sender_id))}</div><div class="pv" style="white-space:normal">${esc(m.body||'')}</div></div><span class="mut">${tm(m.created_at)}</span></div>`).join('')||'<div class="mut">لا توجد تعليقات بعد</div>'}<input id="cmi" maxlength="500" placeholder="اكتب تعليقاً…"><button class="btn" id="cmgo" data-p="${pid}">إرسال</button><button class="pill" id="cmx">إغلاق</button>`)}
+$('#msgs').addEventListener('click',e=>{const b=e.target.closest('[data-cm]');if(!b)return;e.stopImmediatePropagation();commentsSheet(b.dataset.cm)},true);
+async function savePerms(a,e2,s){const{error}=await sb.rpc('set_group_perms',{cid:cur.id,can_add:a,can_edit:e2,slow:s});if(error){toast('تعذر الحفظ');return false}cur.pAdd=a;cur.pEdit=e2;cur.slow=s;return true}
+$('#sheet').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(b.id==='fadd'){const n=$('#fn').value.trim();if(!n){$('#ferr').textContent='اكتب اسم المجلد';return}if(FOLD.length>=10){$('#ferr').textContent='الحد الأقصى 10 مجلدات';return}
+    const{error}=await sb.from('chat_folders').insert({user_id:UID,name:n});if(error){$('#ferr').textContent='تعذر الإنشاء';return}await loadFolders();foldSheet();return}
+  if(d.fdel){if(!confirm('حذف هذا المجلد؟ (المحادثات نفسها لا تُحذف)'))return;const{error}=await sb.from('chat_folders').delete().eq('id',d.fdel);if(error){toast('تعذر الحذف');return}if(flt==='fold:'+d.fdel)flt='all';await loadFolders();renderList();foldSheet();return}
+  if(!cur)return;
+  if(d.act==='fol'){chatFoldSheet();return}
+  if(d.fc){const f=FOLD.find(x=>x.id===d.fc);if(!f)return;const has=f.chats.has(cur.id);
+    const{error}=has?await sb.from('folder_chats').delete().eq('folder_id',f.id).eq('conversation_id',cur.id):await sb.from('folder_chats').insert({folder_id:f.id,conversation_id:cur.id});
+    if(error){toast('تعذر الحفظ');return}has?f.chats.delete(cur.id):f.chats.add(cur.id);renderList();chatFoldSheet();return}
+  if(d.act==='pa'){if(await savePerms(!cur.pAdd,!!cur.pEdit,cur.slow||null))infoSheet();return}
+  if(d.act==='pe'){if(await savePerms(!!cur.pAdd,!cur.pEdit,cur.slow||null))infoSheet();return}
+  if(d.act==='slow'){sheet(`<b>الوضع البطيء</b><p class="mut">المشرفون غير مقيّدين. الأعضاء ينتظرون المدة بين رسالة وأخرى.</p>${[[0,'إيقاف'],[10,'10 ثوانٍ'],[30,'30 ثانية'],[60,'دقيقة'],[300,'5 دقائق']].map(([s,l])=>`<button class="set" data-sl="${s}"><span>${l}</span><span>${(cur.slow||0)===s?'✔':''}</span></button>`).join('')}<button class="pill" id="bk">رجوع</button>`);return}
+  if(d.sl!==undefined){const s=+d.sl||null;if(await savePerms(!!cur.pAdd,!!cur.pEdit,s))infoSheet();return}
+  if(d.act==='cm'){const v=!cur.cmOn;const{error}=await sb.rpc('set_comments',{cid:cur.id,v});if(error){toast('تعذر الحفظ');return}cur.cmOn=v;if(v)await loadCm(cur);drawMsgs();infoSheet();return}
+  if(b.id==='cmx'){closeSheet();return}
+  if(b.id==='cmgo'){const t=$('#cmi').value.trim(),pid=d.p;if(!t)return;
+    const{error}=await sb.from('messages').insert({conversation_id:cur.id,sender_id:UID,body:t,post_id:pid});if(error){toast('تعذر إرسال التعليق');return}
+    CMC[pid]=(CMC[pid]||0)+1;drawMsgs();commentsSheet(pid)}});
 </script>
 </body>
 </html>
