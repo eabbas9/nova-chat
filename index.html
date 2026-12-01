@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Nova Chat</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b0618">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Nova Chat">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
@@ -93,6 +100,7 @@ h1{font-size:26px}.mut{color:var(--mut);font-size:14px}
 #cin .send{width:40px;height:40px;font-size:17px}.fw{font-size:11px;opacity:.75;margin-bottom:2px}.fl{display:block;color:#fff;text-decoration:underline;word-break:break-all}.m audio{max-width:100%;height:36px}.m video{max-width:100%}
 #mentbar{display:flex;gap:6px;overflow-x:auto;padding:6px 12px;background:var(--card2)}#mentbar.hid{display:none}.mn{color:#9fe6ff;font-weight:600}.pl{position:relative;display:flex;justify-content:space-between;gap:8px;width:100%;margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.1);overflow:hidden;text-align:start}.pl .plb{position:absolute;inset-block:0;inset-inline-start:0;background:rgba(194,91,255,.35)}.pl .plt,.pl .pln{position:relative}.pl.on{outline:1px solid var(--pri2)}
 #nbanner{position:fixed;top:calc(10px + var(--safe-t));left:12px;right:12px;z-index:90;display:none;flex-direction:column;gap:2px;padding:10px 14px;border-radius:16px;background:rgba(40,24,80,.92);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.2);box-shadow:0 10px 30px rgba(0,0,0,.5);cursor:pointer}#nbanner.show{display:flex}#nbanner span{font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+a.set{color:inherit;text-decoration:none}.center a{color:var(--pri2)}
 </style>
 </head>
 <body>
@@ -114,6 +122,7 @@ h1{font-size:26px}.mut{color:var(--mut);font-size:14px}
   <div class="err" id="lerr" role="alert"></div>
   <button class="btn" id="sendOtp" type="button">تسجيل الدخول</button>
   <button class="mut" id="forgot" type="button">نسيت كلمة المرور؟</button>
+  <p class="mut" style="font-size:12px;text-align:center"><a href="terms.html" target="_blank" rel="noopener">الشروط</a> · <a href="privacy.html" target="_blank" rel="noopener">الخصوصية</a></p>
 </div></section>
 
 <!-- OTP -->
@@ -347,6 +356,11 @@ function renderSet(){$('#set').innerHTML=`<div class="row">${avatar({name:S.name
 <button class="set" id="sst"><span>الرسائل المحفوظة</span><span>⭐</span></button>
 <button class="set" id="sce"><span>تغيير البريد الإلكتروني</span><span>✉️</span></button>
 <button class="set" id="scp"><span>تغيير كلمة المرور</span><span>🔑</span></button>
+<button class="set" id="sout"><span>الخروج من كل الأجهزة</span><span>📱</span></button>
+<button class="set" id="sinst"><span>تثبيت التطبيق</span><span>⬇️</span></button>
+<button class="set" id="sexp"><span>تصدير بياناتي</span><span>📦</span></button>
+<button class="set" id="slg"><span>الشروط والخصوصية</span><span>📄</span></button>
+<button class="set" id="sdel" style="color:#ff6b86"><span>حذف حسابي</span><span>🗑️</span></button>
 <button class="set" id="sls"><span>إظهار آخر ظهور</span><span class="sw ${SLS?'on':''}"></span></button>
 <button class="set" id="sn"><span>تعديل الاسم والنبذة</span><span>›</span></button>
 <button class="set" id="sf"><span>الإشعارات</span><span class="sw ${S.notif?'on':''}"></span></button>
@@ -377,7 +391,7 @@ async function openChat(id){cur=S.chats.find(c=>c.id===id);if(!cur)return;show('
   $('#cst').textContent=cur.type==='group'?cur.count+' أعضاء':'';$('#cin').style.display='flex';$('#cvoice').style.display=$('#cvideo').style.display='none';
   await loadMsgs(cur);markRead(cur)}
 async function loadMsgs(c){const{data,error}=await sb.from('messages').select('id,sender_id,body,created_at,kind,attachment_path').eq('conversation_id',c.id).is('post_id',null).order('created_at',{ascending:false}).limit(100);if(error){toast('تعذر تحميل الرسائل');return}
-  const m=data.reverse();await names(m.map(x=>x.sender_id));c.msgs=m.map(x=>({id:x.id,uid:x.sender_id,from:x.sender_id===UID?'me':dn(x.sender_id),t:new Date(x.created_at).getTime(),txt:x.body||'',kind:x.kind,path:x.attachment_path}));drawMsgs()}
+  c.more=data.length>=100;const m=data.reverse();await names(m.map(x=>x.sender_id));c.msgs=m.map(x=>({id:x.id,ca:x.created_at,uid:x.sender_id,from:x.sender_id===UID?'me':dn(x.sender_id),t:new Date(x.created_at).getTime(),txt:x.body||'',kind:x.kind,path:x.attachment_path}));drawMsgs()}
 function drawMsgs(){$('#msgs').innerHTML=cur.msgs.map(m=>{const me=m.from==='me';return `<div class="m ${me?'me':'th'}"${m.id?` data-id="${m.id}"`:''}>${cur.type==='group'&&!me?`<div class="who">${esc(m.from)}</div>`:''}${m.kind==='image'?`<img data-p="${esc(m.path)}" alt="صورة">`:esc(m.txt)}<small>${tm(m.t)}</small></div>`}).join('');signImgs();const e=$('#msgs');e.scrollTop=e.scrollHeight}
 function markRead(c){c.unread=0;sb.from('conversation_members').update({last_read_at:new Date().toISOString()}).eq('conversation_id',c.id).eq('user_id',UID).then(()=>{});renderList()}
 async function send(){const v=$('#mi').value.trim();if(!v||!cur)return;if(!navigator.onLine){toast('لا يوجد اتصال بالإنترنت');return}
@@ -387,7 +401,7 @@ async function send(){const v=$('#mi').value.trim();if(!v||!cur)return;if(!navig
 function subscribe(){sb.channel('nova-'+UID)
   .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},async p=>{const m=p.new;if(m.sender_id===UID||m.post_id)return;await names([m.sender_id]);
     let c=S.chats.find(x=>x.id===m.conversation_id);if(!c){await loadChats();c=S.chats.find(x=>x.id===m.conversation_id);if(!c)return}
-    c.msgs.push({id:m.id,uid:m.sender_id,from:dn(m.sender_id),t:new Date(m.created_at).getTime(),txt:m.body||'',kind:m.kind,path:m.attachment_path,reply:replyOf(m.reply_to,c),fname:m.file_name,fsize:m.file_size,dur:m.duration,fwd:m.forwarded_from});
+    c.msgs.push({id:m.id,ca:m.created_at,uid:m.sender_id,from:dn(m.sender_id),t:new Date(m.created_at).getTime(),txt:m.body||'',kind:m.kind,path:m.attachment_path,reply:replyOf(m.reply_to,c),fname:m.file_name,fsize:m.file_size,dur:m.duration,fwd:m.forwarded_from});
     if(cur&&cur.id===c.id){drawMsgs();markRead(c)}else{c.unread=(c.unread||0)+1;renderList();notifyNew(c)}})
   .on('postgres_changes',{event:'INSERT',schema:'public',table:'conversation_members',filter:'user_id=eq.'+UID},()=>loadChats())
   .on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications',filter:'user_id=eq.'+UID},async p=>{await names([p.new.data&&p.new.data.from]);notifs.unshift(p.new);bell();toast(notifText(p.new),3000)})
@@ -580,7 +594,7 @@ async function loadMsgs(c){const{data,error}=await sb.from('messages').select('i
     reply:x.parent?{txt:x.parent.body||'',kind:x.parent.kind,who:x.parent.sender_id===UID?'أنت':dn(x.parent.sender_id)}:null}));
   await loadRx(c);await loadExtras(c);if(cur===c)drawMsgs()}
 function drawMsgs(){const e=$('#msgs'),near=e.scrollHeight-e.scrollTop-e.clientHeight<140,rd=cur.otherRead?new Date(cur.otherRead).getTime():0;
-  e.innerHTML=cur.msgs.map(m=>{const me=m.from==='me';
+  e.innerHTML=(cur.more?'<button class="pill" id="older" type="button" style="align-self:center">⬆ تحميل رسائل أقدم</button>':'')+cur.msgs.map(m=>{const me=m.from==='me';
     const q=m.reply?`<div class="qt"><b>${esc(m.reply.who||'')}</b>${esc(m.reply.kind==='image'?'📷 صورة':(m.reply.txt||''))}</div>`:'';
     const body=mediaHtml(m);
     const tick=me&&cur.type==='chat'?(m.t<=rd?' <span style="color:#7fd8ff">✓✓</span>':' ✓'):'';
@@ -620,7 +634,7 @@ $('#mi').addEventListener('input',()=>{if(!typCh||!cur||Date.now()-typT<2500)ret
 $('#msgs').addEventListener('click',e=>{const ch=e.target.closest('.rxc');if(ch){toggleRx(ch.dataset.m,ch.dataset.e);return}
   const el=e.target.closest('.m[data-id]');if(!el||!cur)return;const m=cur.msgs.find(x=>x.id===el.dataset.id);if(!m)return;
   const me=m.from==='me',adm=cur.role==='owner'||cur.role==='admin',canReply=cur.type!=='channel'||adm,id=`data-m="${m.id}"`;
-  sheet(`<div style="display:flex;justify-content:space-around;font-size:26px">${['👍','❤️','😂','😮','😢','🙏'].map(x=>`<button data-rx="${x}" ${id}>${x}</button>`).join('')}</div>${canReply?`<button class="set" data-ma="reply" ${id}><span>رد</span><span>↩️</span></button>`:''}${m.kind==='text'||!m.kind?`<button class="set" data-ma="copy" ${id}><span>نسخ</span><span>📋</span></button>`:''}<button class="set" data-ma="fwd" ${id}><span>إعادة توجيه</span><span>↪️</span></button><button class="set" data-ma="star" ${id}><span>${STAR.has(m.id)?'إزالة من المحفوظات':'حفظ'}</span><span>⭐</span></button><button class="set" data-ma="hide" ${id}><span>حذف لدي فقط</span><span>🙈</span></button>${me&&(m.kind==='text'||!m.kind)?`<button class="set" data-ma="edit" ${id}><span>تعديل</span><span>✏️</span></button>`:''}${pinOK()?`<button class="set" data-ma="pin" ${id}><span>تثبيت</span><span>📌</span></button>`:''}${me||adm?`<button class="set" data-ma="del" ${id} style="color:#ff6b86"><span>حذف للجميع</span><span>🗑️</span></button>`:''}`)});
+  sheet(`<div style="display:flex;justify-content:space-around;font-size:26px">${['👍','❤️','😂','😮','😢','🙏'].map(x=>`<button data-rx="${x}" ${id}>${x}</button>`).join('')}</div>${canReply?`<button class="set" data-ma="reply" ${id}><span>رد</span><span>↩️</span></button>`:''}${m.kind==='text'||!m.kind?`<button class="set" data-ma="copy" ${id}><span>نسخ</span><span>📋</span></button>`:''}<button class="set" data-ma="fwd" ${id}><span>إعادة توجيه</span><span>↪️</span></button><button class="set" data-ma="star" ${id}><span>${STAR.has(m.id)?'إزالة من المحفوظات':'حفظ'}</span><span>⭐</span></button><button class="set" data-ma="hide" ${id}><span>حذف لدي فقط</span><span>🙈</span></button>${me?'':`<button class="set" data-ma="rep" ${id}><span>إبلاغ</span><span>🚩</span></button>`}${me&&(m.kind==='text'||!m.kind)?`<button class="set" data-ma="edit" ${id}><span>تعديل</span><span>✏️</span></button>`:''}${pinOK()?`<button class="set" data-ma="pin" ${id}><span>تثبيت</span><span>📌</span></button>`:''}${me||adm?`<button class="set" data-ma="del" ${id} style="color:#ff6b86"><span>حذف للجميع</span><span>🗑️</span></button>`:''}`)});
 $('#sheet').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!cur)return;const d=b.dataset;
   if(d.rx){closeSheet();toggleRx(d.m,d.rx);return}
   if(d.go){closeSheet();const el=$('#msgs [data-id="'+d.go+'"]');if(el){el.scrollIntoView({block:'center'});el.style.outline='2px solid var(--pri2)';setTimeout(()=>el.style.outline='',1500)}else toast('الرسالة أقدم من المحمّلة');return}
@@ -628,7 +642,7 @@ $('#sheet').addEventListener('click',async e=>{const b=e.target.closest('button'
   if(d.ma==='reply'){REPLY={id:m.id,txt:m.txt,kind:m.kind,who:m.from==='me'?'أنت':m.from};showBar('رد على '+REPLY.who,m.kind==='image'?'📷 صورة':m.txt);$('#mi').focus()}
   else if(d.ma==='copy'){try{await navigator.clipboard.writeText(m.txt);toast('تم النسخ',1500)}catch(x){toast('تعذر النسخ')}}
   else if(d.ma==='edit'){EDIT={id:m.id};showBar('تعديل الرسالة',m.txt);$('#mi').value=m.txt;$('#mi').focus()}
-  else if(d.ma==='fwd')fwdSheet(m);else if(d.ma==='star')toggleStar(m);else if(d.ma==='hide')hideMsg(m);
+  else if(d.ma==='fwd')fwdSheet(m);else if(d.ma==='star')toggleStar(m);else if(d.ma==='hide')hideMsg(m);else if(d.ma==='rep')reportSheet({msg:m.id,user:m.uid,conv:cur.id,snap:(m.txt||'').slice(0,500)});
   else if(d.ma==='pin'){const{error}=await sb.rpc('pin_message',{cid:cur.id,mid:m.id});if(error)toast('تعذر التثبيت');else loadPin(cur)}
   else if(d.ma==='del'){const{error}=await sb.from('messages').delete().eq('id',m.id);if(error){toast('تعذر الحذف');return}dropMsg(m.id);toast('تم الحذف',1500)}});
 document.addEventListener('click',async e=>{if(e.target.closest('#rbx')){if(EDIT)$('#mi').value='';clrBar()}
@@ -738,7 +752,7 @@ $('#mentbar').addEventListener('click',e=>{const b=e.target.closest('[data-mn]')
 async function profileSheet(u){const{data}=await sb.from('profiles').select('id,display_name,bio,avatar_path,username').eq('id',u).maybeSingle();if(!data){toast('تعذر التحميل');return}
   const f=fr.find(x=>x.requester_id===u||x.addressee_id===u);
   const act=u===UID?'':(f&&f.status==='accepted'?`<button class="btn" data-pm="${u}">💬 مراسلة</button>`:f&&f.status==='pending'?'<div class="mut" style="text-align:center">طلب الصداقة بانتظار القبول</div>':`<button class="btn" data-add="${u}">➕ إضافة صديق</button>`);
-  sheet(`<div style="display:flex;justify-content:center;transform:scale(1.5);margin:16px 0 10px">${avatar({name:data.display_name,img:data.avatar_path?pubUrl(data.avatar_path):''})}</div><div style="text-align:center"><b style="font-size:18px">${esc(data.display_name)}</b>${data.username?`<div class="mut" dir="ltr">@${esc(data.username)}</div>`:''}${data.bio?`<p>${esc(data.bio)}</p>`:''}</div>${act}<button class="pill" id="bk2">إغلاق</button>`)}
+  sheet(`<div style="display:flex;justify-content:center;transform:scale(1.5);margin:16px 0 10px">${avatar({name:data.display_name,img:data.avatar_path?pubUrl(data.avatar_path):''})}</div><div style="text-align:center"><b style="font-size:18px">${esc(data.display_name)}</b>${data.username?`<div class="mut" dir="ltr">@${esc(data.username)}</div>`:''}${data.bio?`<p>${esc(data.bio)}</p>`:''}</div>${act}${u!==UID?`<button class="pill" data-rpu="${u}">🚩 إبلاغ عن المستخدم</button>`:''}<button class="pill" id="bk2">إغلاق</button>`)}
 /* polls */
 function pollSheet(){sheet(`<b>استطلاع جديد</b><input id="pq" maxlength="200" placeholder="السؤال"><input class="po" maxlength="80" placeholder="الخيار 1"><input class="po" maxlength="80" placeholder="الخيار 2"><input class="po" maxlength="80" placeholder="الخيار 3 (اختياري)"><input class="po" maxlength="80" placeholder="الخيار 4 (اختياري)"><label class="row" style="cursor:pointer"><input type="checkbox" id="pm" style="width:auto"><div class="mid"><div class="nm">السماح باختيار أكثر من خيار</div></div></label><div class="err" id="perr" role="alert"></div><button class="btn" id="pgo">إرسال الاستطلاع</button><button class="pill" id="bk">رجوع</button>`)}
 /* saved + delete for me */
@@ -847,6 +861,49 @@ $('#sheet').addEventListener('click',async e=>{const b=e.target.closest('button'
   if(b.id==='cmgo'){const t=$('#cmi').value.trim(),pid=d.p;if(!t)return;
     const{error}=await sb.from('messages').insert({conversation_id:cur.id,sender_id:UID,body:t,post_id:pid});if(error){toast('تعذر إرسال التعليق');return}
     CMC[pid]=(CMC[pid]||0)+1;drawMsgs();commentsSheet(pid)}});
+
+/* ---------- BATCH G: older messages, install, legal, export/delete, reports, sessions ---------- */
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+const MSEL='id,sender_id,body,created_at,kind,attachment_path,edited_at,file_name,file_size,duration,forwarded_from,parent:reply_to(body,kind,sender_id)';
+async function loadOlder(){const c=cur;if(!c)return;const first=c.msgs.find(m=>m.ca);if(!first){c.more=false;drawMsgs();return}
+  const{data,error}=await sb.from('messages').select(MSEL).eq('conversation_id',c.id).is('post_id',null).lt('created_at',first.ca).order('created_at',{ascending:false}).limit(50);
+  if(error){toast('تعذر تحميل الرسائل الأقدم');return}c.more=data.length>=50;const m=data.reverse();
+  await names([...m.map(x=>x.sender_id),...m.filter(x=>x.parent).map(x=>x.parent.sender_id)]);
+  const add=m.map(x=>({id:x.id,ca:x.created_at,uid:x.sender_id,from:x.sender_id===UID?'me':dn(x.sender_id),t:new Date(x.created_at).getTime(),txt:x.body||'',kind:x.kind,path:x.attachment_path,edited:!!x.edited_at,fname:x.file_name,fsize:x.file_size,dur:x.duration,fwd:x.forwarded_from,
+    reply:x.parent?{txt:x.parent.body||'',kind:x.parent.kind,who:x.parent.sender_id===UID?'أنت':dn(x.parent.sender_id)}:null}));
+  c.msgs=[...add,...c.msgs];await loadRx(c);await loadExtras(c);const e=$('#msgs'),h=e.scrollHeight;if(cur===c){drawMsgs();e.scrollTop=e.scrollHeight-h}}
+document.addEventListener('click',e=>{if(e.target.closest('#older'))loadOlder()});
+/* install / legal */
+function installSheet(){sheet(`<b>تثبيت التطبيق</b><p><b>آيفون (Safari):</b> اضغط زر المشاركة ⬆️ ثم "إضافة إلى الشاشة الرئيسية".</p><p><b>أندرويد (Chrome):</b> القائمة ⋮ ثم "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".</p><p class="mut">بعد التثبيت يفتح بأيقونته وبدون شريط المتصفح.</p>`)}
+function legalSheet(){sheet(`<b>الشروط والخصوصية</b><a class="set" href="privacy.html" target="_blank" rel="noopener"><span>سياسة الخصوصية</span><span>↗</span></a><a class="set" href="terms.html" target="_blank" rel="noopener"><span>شروط الاستخدام</span><span>↗</span></a>`)}
+/* export my data */
+async function exportData(){toast('جارٍ تجهيز بياناتك…',3000);
+  const q=(t,sel,f)=>{let r=sb.from(t).select(sel);if(f)r=f(r);return r.then(x=>x.data||[])};
+  const[prof,acc,msgs,fri,sto,star,fol]=await Promise.all([q('profiles','id,display_name,bio,username,avatar_path,created_at',r=>r.eq('id',UID)),q('account_private','phone,email,created_at',r=>r.eq('id',UID)),
+    q('messages','id,conversation_id,kind,body,file_name,created_at',r=>r.eq('sender_id',UID).order('created_at',{ascending:false}).limit(5000)),q('friendships','requester_id,addressee_id,status,created_at'),
+    q('stories','body,created_at',r=>r.eq('user_id',UID)),q('starred','message_id,saved_at'),q('chat_folders','name,created_at')]);
+  const blob=new Blob([JSON.stringify({exported_at:new Date().toISOString(),profile:prof[0],account:acc[0],messages_sent:msg2(msgs),friendships:fri,stories:sto,saved:star,folders:fol},null,1)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='nova-chat-data.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+const msg2=a=>a;
+/* delete account */
+function delSheet(){sheet(`<b>حذف الحساب نهائياً</b><p class="mut">سيُحذف حسابك ورسائلك وملفاتك وقصصك ولا يمكن التراجع. سنرسل رمز تأكيد إلى بريدك.</p><input id="dp" type="password" maxlength="72" placeholder="كلمة المرور" autocomplete="current-password"><div class="err" id="derr" role="alert"></div><button class="btn" id="dreq" style="background:#c93a52">إرسال رمز التأكيد</button>`)}
+/* reports */
+let REPT=null;
+function reportSheet(t){REPT=t;sheet(`<b>إبلاغ</b>${['محتوى مزعج (سبام)','تحرش أو إساءة','محتوى غير لائق','انتحال شخصية','سبب آخر'].map(x=>`<button class="set" data-rr="${x}"><span>${x}</span><span>›</span></button>`).join('')}<button class="pill" id="bk2">إلغاء</button>`)}
+document.addEventListener('click',async e=>{
+  if(e.target.closest('#sinst'))installSheet();else if(e.target.closest('#slg'))legalSheet();else if(e.target.closest('#sexp'))exportData();else if(e.target.closest('#sdel'))delSheet();
+  else if(e.target.closest('#sout')){if(confirm('تسجيل الخروج من كل أجهزتك؟')){await sb.auth.signOut({scope:'global'});toast('تم تسجيل الخروج من كل الأجهزة',3000)}}});
+$('#sheet').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.rr){if(!REPT)return;const t=REPT;const{error}=await sb.from('reports').insert({reporter_id:UID,target_user:t.user||null,message_id:t.msg||null,conversation_id:t.conv||null,reason:d.rr,snapshot:t.snap||null});
+    closeSheet();toast(error?'تعذر إرسال البلاغ':'تم إرسال البلاغ، شكراً لك',3000);return}
+  if(d.rpu){reportSheet({user:d.rpu});return}
+  if(b.id==='dreq'){const p=$('#dp').value,er=$('#derr');if(!p){er.textContent='أدخل كلمة المرور';return}
+    const r=await apiAuth({action:'delete_request',password:p});if(!r.ok){er.textContent=ERR[r.error]||ERR.server_error;return}
+    sheet(`<b>أدخل رمز التأكيد</b><p class="mut">أرسلنا رمزاً إلى ${esc(r.email_hint||'بريدك')}.</p><input id="dc" inputmode="numeric" maxlength="6" dir="ltr" placeholder="الرمز"><div class="err" id="derr" role="alert"></div><button class="btn" id="dgo" style="background:#c93a52">حذف حسابي نهائياً</button>`);
+    $('#dc').oninput=x=>{x.target.value=x.target.value.replace(/\D/g,'')};return}
+  if(b.id==='dgo'){const c=$('#dc').value,er=$('#derr');if(c.length!==6){er.textContent='أدخل الرمز المكوّن من 6 أرقام';return}if(!confirm('هل أنت متأكد؟ لا يمكن التراجع.'))return;
+    const r=await apiAuth({action:'delete_confirm',code:c});if(!r.ok){er.textContent=ERR[r.error]||ERR.server_error;return}
+    closeSheet();try{await sb.auth.signOut({scope:'local'})}catch(x){}S=null;UID=null;show('login');toast('تم حذف حسابك',4000)}});
 </script>
 </body>
 </html>
